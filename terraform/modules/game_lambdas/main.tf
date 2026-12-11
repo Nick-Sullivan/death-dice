@@ -355,6 +355,6 @@ data "aws_iam_policy_document" "websocket_disconnected_queue" {
 
 resource "aws_lambda_event_source_mapping" "check_session_timeout" {
   event_source_arn = aws_sqs_queue.websocket_disconnected_queue.arn
-  function_name    = local.lambdas["CheckSessionTimeout"]["name"]
+  function_name    = aws_lambda_function.all["CheckSessionTimeout"].function_name # resource ref so the function is created first
   batch_size       = 1
 }

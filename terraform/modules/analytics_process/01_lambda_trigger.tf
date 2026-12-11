@@ -49,7 +49,6 @@ resource "aws_lambda_function" "start_query" {
   runtime          = "python3.12"
   timeout          = 10
   source_code_hash = data.archive_file.start_query.output_base64sha256
-  layers           = ["arn:aws:lambda:ap-southeast-2:770693421928:layer:Klayers-p312-boto3:20"] # newer boto3
   depends_on       = [aws_cloudwatch_log_group.start_query]
   environment {
     variables = {

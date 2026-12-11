@@ -52,7 +52,8 @@ arg "<env>" { choices "stage" "production" }
 flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
 '''
 run = '''
-dir=terraform/environments/${usage_env}$([ "$usage_permanent" = "true" ] && echo _permanent)
+dir=terraform/environments/${usage_env}
+if [ "$usage_permanent" = "true" ]; then dir="${dir}_permanent"; fi
 terraform -chdir=$dir init && terraform -chdir=$dir plan
 '''
 
@@ -64,8 +65,17 @@ arg "<env>" { choices "stage" "production" }
 flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
 '''
 run = '''
-dir=terraform/environments/${usage_env}$([ "$usage_permanent" = "true" ] && echo _permanent)
+dir=terraform/environments/${usage_env}
+if [ "$usage_permanent" = "true" ]; then dir="${dir}_permanent"; fi
 terraform -chdir=$dir init && terraform -chdir=$dir apply
+'''
+
+[tasks."tf:destroy"]
+description = "Terraform destroy of the main stack, e.g. mise run tf:destroy stage (never touches _permanent)"
+usage = 'arg "<env>" { choices "stage" "production" }'
+run = '''
+dir=terraform/environments/${usage_env}
+terraform -chdir=$dir init && terraform -chdir=$dir destroy
 '''
 
 [tasks."flutter:get"]

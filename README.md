@@ -26,7 +26,7 @@ Rules:
 
 # Setting up
 
-Tools (Python, uv, Terraform, Flutter) are pinned in `mise.toml`.
+Tools (Python, uv, Terraform, Flutter) are pinned in `.mise/config.toml`.
 
 ```
 mise install
@@ -39,6 +39,12 @@ Deploying (the `_permanent` stack holds the history bucket and Cognito, apply it
 ```
 mise run tf:apply stage --permanent
 mise run tf:apply stage
+```
+
+Destroying:
+
+```
+mise run tf:destroy stage
 ```
 
 Run `mise tasks` for everything else.

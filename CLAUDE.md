@@ -16,12 +16,13 @@ Multiplayer drinking dice game. Rules are in README.md.
   - State is kept in the S3 bucket `nicks-terraform-states`.
 
 ## Commands
-Tools and tasks are defined in `mise.toml`. mise isn't on Claude's shell PATH, so call it by its full path: `/home/nick/.local/bin/mise run <task>`. Run `mise tasks` to list them all.
+Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell PATH, so call it by its full path: `/home/nick/.local/bin/mise run <task>`. Run `mise tasks` to list them all.
 - `setup`: runs `uv sync` and installs Lambda libs into `lambda/game/libs/python`. Python deps are declared in `pyproject.toml`; add new ones with `uv add --dev`.
 - `test`: unit tests. They are fast and offline. `tests/unit_tests/__init__.py` sets sys.path and IS_LOCAL.
 - `test:browser`: Playwright tests that run against the deployed stage site.
 - `lint` / `fmt`: ruff.
 - `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments. Both reinstall the Lambda libs first.
+- `tf:destroy <stage|production>`: destroys the main stack only. It has no `--permanent` option, by design.
 - `flutter:get` / `flutter:run`.
 - `.env` is loaded by mise and VS Code. It sets PYTHONPATH and the stage AWS names used by local scripts.
 

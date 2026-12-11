@@ -25,8 +25,8 @@ resource "aws_s3_bucket_public_access_block" "bucket" {
 
 resource "aws_s3_bucket_policy" "bucket_policy" {
   depends_on = [aws_s3_bucket_public_access_block.bucket]
-  bucket = aws_s3_bucket.bucket.id
-  policy = data.aws_iam_policy_document.allow_public_get.json
+  bucket     = aws_s3_bucket.bucket.id
+  policy     = data.aws_iam_policy_document.allow_public_get.json
 }
 
 data "aws_iam_policy_document" "allow_public_get" {
@@ -53,12 +53,22 @@ module "template_files" {
 }
 
 resource "aws_s3_bucket_object" "static_files" {
-  # Loads all files to the s3 bucket
-  for_each     = module.template_files.files
+  # Loads all files to the s3 bucket, except ones terraform generates (uploaded below)
+  for_each     = { for k, v in module.template_files.files : k => v if !contains(keys(var.generated_files), k) }
   bucket       = aws_s3_bucket.bucket.id
   key          = each.key
   content_type = each.value.content_type
   source       = each.value.source_path
   content      = each.value.content
   etag         = each.value.digests.md5
+}
+
+resource "aws_s3_object" "generated_files" {
+  # Uploaded from terraform values, so it doesn't depend on a local file existing at plan time
+  for_each     = var.generated_files
+  bucket       = aws_s3_bucket.bucket.id
+  key          = each.key
+  content      = each.value
+  content_type = "text/javascript"
+  etag         = md5(each.value)
 }

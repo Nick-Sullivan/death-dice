@@ -1,4 +1,3 @@
-
 import pytest
 
 
@@ -10,10 +9,6 @@ def case(given_user_is_connected, client_notifier):
 
 
 def test_it_sends_a_notification(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.connection_id]
-        if n['action'] == 'setSession'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.connection_id] if n['action'] == 'setSession']
     assert len(notifications) == 1
     assert notifications[0]['error'] == 'Invalid session ID'
-    

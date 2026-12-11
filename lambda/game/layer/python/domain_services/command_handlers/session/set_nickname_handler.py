@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models import SessionAction, SessionItem
@@ -24,7 +23,7 @@ class SetNicknameHandler:
         session.nickname = command.nickname
         session.account_id = command.account_id
         session.modified_action = SessionAction.SET_NICKNAME
-        
+
         with self.transaction_writer.create() as transaction:
             self.session_store.set(session, transaction)
 
@@ -33,25 +32,21 @@ class SetNicknameHandler:
     @staticmethod
     def is_valid_nickname(name: str) -> bool:
         invalid_names = {'MR ELEVEN', 'MRELEVEN', 'MR 11', 'MR11'}
-        return (
-            2 <= len(name) <= 69
-            and name.upper().strip() not in invalid_names
-        )
-    
+        return 2 <= len(name) <= 69 and name.upper().strip() not in invalid_names
+
     def _send_invalid_nickname_response(self, session: SessionItem):
-        self.mediator.send(NotifyConnectionsCommand(
-            [session.connection_id],
-            action='setNickname',
-            error='Invalid nickname'
-        ))
+        self.mediator.send(
+            NotifyConnectionsCommand([session.connection_id], action='setNickname', error='Invalid nickname')
+        )
 
     def _send_nickname_response(self, session: SessionItem):
-        self.mediator.send(NotifyConnectionsCommand(
-            [session.connection_id],
-            action='setNickname',
-            data={
-                'nickname': session.nickname,
-                'playerId': session.id,
-            }
-        ))
-        
+        self.mediator.send(
+            NotifyConnectionsCommand(
+                [session.connection_id],
+                action='setNickname',
+                data={
+                    'nickname': session.nickname,
+                    'playerId': session.id,
+                },
+            )
+        )

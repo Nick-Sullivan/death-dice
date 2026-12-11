@@ -5,34 +5,37 @@ from mediator import mediator
 
 id = __name__
 
-class TestDecideDiceValuesHandler:
 
-    @pytest.mark.parametrize('prev_rolls, win_counter, expected', [
-        pytest.param(
-        [],
-        0,
-        [D6, D6],
-        id='first roll',
-        ),
-        pytest.param(
-        [],
-        4,
-        [D6, D6, D4],
-        id='first roll with death dice',
-        ),
-        pytest.param(
-        [Roll([D6(), D6()])],
-        0,
-        [D6],
-        id='second roll',
-        ),
-        pytest.param(
-        [Roll([D6(), D6(), D12()])],
-        12,
-        [D6],
-        id='second roll with death dice',
-        ),
-    ])
+class TestDecideDiceValuesHandler:
+    @pytest.mark.parametrize(
+        'prev_rolls, win_counter, expected',
+        [
+            pytest.param(
+                [],
+                0,
+                [D6, D6],
+                id='first roll',
+            ),
+            pytest.param(
+                [],
+                4,
+                [D6, D6, D4],
+                id='first roll with death dice',
+            ),
+            pytest.param(
+                [Roll([D6(), D6()])],
+                0,
+                [D6],
+                id='second roll',
+            ),
+            pytest.param(
+                [Roll([D6(), D6(), D12()])],
+                12,
+                [D6],
+                id='second roll with death dice',
+            ),
+        ],
+    )
     def test_it_uses_correct_dice(self, prev_rolls, win_counter, expected):
         result = mediator.send(DecideDiceValuesCommand(prev_rolls, win_counter, ''))
         assert len(result.dice) == len(expected)

@@ -22,10 +22,10 @@ SPECIAL_NAMES = {
     'QUANTAM_COCKRING2': [3, 5],
 }
 
-class DecideDiceValuesHandler:
 
+class DecideDiceValuesHandler:
     def handle(self, command: DecideDiceValuesCommand) -> Roll:
-       
+
         roll = Roll([D6(), D6()]) if not command.prev_rolls else Roll([D6()])
 
         if self._should_roll_death_dice(command.win_counter, command.prev_rolls):

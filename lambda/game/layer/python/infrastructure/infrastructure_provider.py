@@ -21,6 +21,7 @@ if is_local:
         TransactionWriter,
         WebsocketConnectionStore,
     )
+
     infrastructure_instances = {
         IClientNotifier: ClientNotifier(),
         IEventPublisher: EventPublisher(),
@@ -42,14 +43,12 @@ else:
     session = boto3.Session()
     db_client = session.client('dynamodb')
     infrastructure_instances = {
-        IClientNotifier: ClientNotifier(session.client(
-            'apigatewaymanagementapi',
-            endpoint_url=os.environ['GATEWAY_URL'].replace('wss', 'https')
-        )),
+        IClientNotifier: ClientNotifier(
+            session.client('apigatewaymanagementapi', endpoint_url=os.environ['GATEWAY_URL'].replace('wss', 'https'))
+        ),
         IEventPublisher: EventPublisher(session.client('events'), os.environ['PROJECT']),
         IGameStore: GameStore(db_client, os.environ['PROJECT']),
         ISessionStore: SessionStore(db_client, os.environ['PROJECT']),
         ITransactionWriter: TransactionWriter(db_client),
         IWebsocketConnectionStore: WebsocketConnectionStore(db_client, os.environ['WEBSOCKET_TABLE_NAME']),
     }
-    

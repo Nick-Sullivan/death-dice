@@ -1,65 +1,64 @@
-import json
 import itertools
+import json
 import os
 
 
 class SqsInteractor:
-   MAX_BATCHES = 500
-   MESSAGES_PER_BATCH = 10  # max 10
+    MAX_BATCHES = 500
+    MESSAGES_PER_BATCH = 10  # max 10
 
-   def __init__(self, sqs):
-      self.sqs = sqs
-      self.url = os.environ['QUEUE_URL']
+    def __init__(self, sqs):
+        self.sqs = sqs
+        self.url = os.environ['QUEUE_URL']
 
-   def send_messages(self, messages):
-      batches = grouper(messages, self.MESSAGES_PER_BATCH)
+    def send_messages(self, messages):
+        batches = grouper(messages, self.MESSAGES_PER_BATCH)
 
-      for batch in batches:
+        for batch in batches:
+            entries = []
+            for record in batch:
+                entries.append(
+                    {
+                        'Id': record['eventID'],
+                        'MessageBody': json.dumps(record),
+                    }
+                )
 
-         entries = []
-         for record in batch:
-            entries.append({
-               'Id': record['eventID'],
-               'MessageBody': json.dumps(record),
-            })
+            self.sqs.send_message_batch(QueueUrl=self.url, Entries=entries)
 
-         self.sqs.send_message_batch(
-            QueueUrl=self.url,
-            Entries=entries
-         )
+    def get_messages(self):
+        messages = []
+        self.receipts = []
+        for _ in range(self.MAX_BATCHES):
+            response = self.sqs.receive_message(
+                QueueUrl=self.url,
+                MaxNumberOfMessages=self.MESSAGES_PER_BATCH,
+            )
 
-   def get_messages(self):
-      messages = []
-      self.receipts = []
-      for _ in range(self.MAX_BATCHES):
+            batch = response.get('Messages')
 
-         response = self.sqs.receive_message(
-            QueueUrl=self.url,
-            MaxNumberOfMessages=self.MESSAGES_PER_BATCH,
-         )
+            if batch is None:
+                break
 
-         batch = response.get('Messages')
+            messages.extend(batch)
 
-         if batch is None:
-            break
+        for sqs_event in messages:
+            self.receipts.append(
+                {
+                    'Id': sqs_event['MessageId'],
+                    'ReceiptHandle': sqs_event['ReceiptHandle'],
+                }
+            )
 
-         messages.extend(batch)
+        return messages
 
-      for sqs_event in messages:
-         self.receipts.append({
-            'Id': sqs_event['MessageId'],
-            'ReceiptHandle': sqs_event['ReceiptHandle'],
-         })
-
-      return messages
-
-   def delete_messages(self):
-      for batch in grouper(self.receipts, self.MESSAGES_PER_BATCH):
-         self.sqs.delete_message_batch(
-            QueueUrl=self.url,
-            Entries=batch,
-         )
-      self.receipts = []
+    def delete_messages(self):
+        for batch in grouper(self.receipts, self.MESSAGES_PER_BATCH):
+            self.sqs.delete_message_batch(
+                QueueUrl=self.url,
+                Entries=batch,
+            )
+        self.receipts = []
 
 
 def grouper(iterable, n):
@@ -75,4 +74,3 @@ def grouper(iterable, n):
         except StopIteration:
             return
         yield list(itertools.chain((first_el,), chunk_it))
-      

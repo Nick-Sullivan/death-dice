@@ -1,4 +1,3 @@
-
 from domain_models.commands import CreateConnectionCommand
 from mediator import mediator
 

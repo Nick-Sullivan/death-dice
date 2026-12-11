@@ -1,4 +1,3 @@
-
 import pytest
 from domain_models import SessionAction
 
@@ -17,10 +16,7 @@ def test_it_updates_session(case, session_store):
 
 
 def test_it_sends_a_notification(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.connection_id]
-        if n['action'] == 'setNickname'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.connection_id] if n['action'] == 'setNickname']
     assert len(notifications) == 1
     assert notifications[0]['data']['nickname'] == case.nickname
     assert notifications[0]['data']['playerId'] == case.session_id

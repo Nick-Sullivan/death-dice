@@ -1,4 +1,3 @@
-
 import pytest
 from domain_services.interfaces import WebsocketConnectionNotFoundException
 
@@ -15,9 +14,5 @@ def test_it_is_not_in_the_database(case, websocket_store):
 
 
 def test_it_does_not_publish_an_event(case, event_publisher):
-    events = [
-        e for e in event_publisher.events.get('Websocket', [])
-        if e['connection_id'] == case.connection_id
-    ]
+    events = [e for e in event_publisher.events.get('Websocket', []) if e['connection_id'] == case.connection_id]
     assert len(events) == 0
-    

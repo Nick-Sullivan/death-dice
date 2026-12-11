@@ -1,0 +1,83 @@
+[tools]
+python = "3.12"
+uv = "latest"
+terraform = "1.15.5"
+flutter = "3.32.8-stable" # matches the Windows install used until now
+
+[env]
+_.python.venv = { path = ".venv", create = true }
+_.file = ".env" # PROJECT, WEBSOCKET_TABLE_NAME, GATEWAY_URL, PYTHONPATH
+
+[tasks.setup]
+description = "Install Python dev deps and Lambda libs"
+depends = ["deps:lambda"]
+run = "uv sync"
+
+[tasks."deps:lambda"]
+description = "Install game Lambda deps into lambda/game/libs/python (zipped by terraform)"
+run = "uv pip install -r lambda/game/libs/requirements.txt --target lambda/game/libs/python"
+
+[tasks."setup:browser"]
+description = "Install Playwright Chromium for browser tests"
+run = "playwright install --with-deps chromium"
+
+[tasks.test]
+description = "Run unit tests (offline, in-memory stores)"
+run = "pytest tests/unit_tests -q"
+
+[tasks."test:browser"]
+description = "Run Playwright browser tests against deployed stage"
+run = "pytest tests/browser_tests -n auto"
+
+[tasks.lint]
+description = "Lint and check formatting with ruff (same rules as VS Code). --fix to apply fixes"
+usage = 'flag "--fix" help="Apply safe lint fixes and reformat instead of just checking"'
+run = '''
+if [ "$usage_fix" = "true" ]; then
+  ruff check --fix --exit-zero --quiet && ruff format && ruff check
+else
+  ruff check && ruff format --check
+fi
+'''
+
+[tasks.fmt]
+description = "Sort imports and format with ruff (what VS Code does on organize imports + format)"
+run = "ruff check --select I --fix && ruff format"
+
+[tasks."tf:plan"]
+description = "Terraform plan, e.g. mise run tf:plan stage [--permanent]"
+depends = ["deps:lambda"]
+usage = '''
+arg "<env>" { choices "stage" "production" }
+flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
+'''
+run = '''
+dir=terraform/environments/${usage_env}$([ "$usage_permanent" = "true" ] && echo _permanent)
+terraform -chdir=$dir init && terraform -chdir=$dir plan
+'''
+
+[tasks."tf:apply"]
+description = "Terraform apply, e.g. mise run tf:apply stage [--permanent]"
+depends = ["deps:lambda"]
+usage = '''
+arg "<env>" { choices "stage" "production" }
+flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
+'''
+run = '''
+dir=terraform/environments/${usage_env}$([ "$usage_permanent" = "true" ] && echo _permanent)
+terraform -chdir=$dir init && terraform -chdir=$dir apply
+'''
+
+[tasks."flutter:get"]
+description = "Fetch Flutter packages"
+dir = "flutter"
+run = "flutter pub get"
+
+[tasks."flutter:run"]
+description = "Run the Flutter app"
+dir = "flutter"
+run = "flutter run"
+
+[tasks.profile]
+description = "View profile.prof from a VS Code profiling run"
+run = "snakeviz profile.prof"

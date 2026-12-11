@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models.commands import CreateSessionCommand, CreateSessionIdCommand, NotifyConnectionsCommand
@@ -28,10 +27,10 @@ class CreateSessionIdHandler:
 
             self.websocket_connection_store.set(connection, transaction)
 
-        self.mediator.send(NotifyConnectionsCommand(
-            connection_ids=[connection.connection_id],
-            action='getSession',
-            data=connection.session_id
-        ))
+        self.mediator.send(
+            NotifyConnectionsCommand(
+                connection_ids=[connection.connection_id], action='getSession', data=connection.session_id
+            )
+        )
 
         return session_id

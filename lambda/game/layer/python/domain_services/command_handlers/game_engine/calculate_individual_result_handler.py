@@ -1,4 +1,3 @@
-
 import itertools
 from collections import Counter
 from typing import List
@@ -14,8 +13,8 @@ INSTANT_LOSS_ROLLS = {
     RollResultNote.DUAL_WIELD,
 }
 
+
 class CalculateIndividualResultHandler:
-   
     def handle(self, command: CalculateIndividualResultCommand) -> RollResult:
         """Returns the result for this player, or NONEs if it can't be determined by this players rolls alone"""
         result = RollResult(
@@ -67,7 +66,7 @@ class CalculateIndividualResultHandler:
             result.type = RollResultType.LOSER
 
         return result
-    
+
 
 def _is_turn_finished(rolls) -> bool:
     if not rolls:
@@ -78,12 +77,11 @@ def _is_turn_finished(rolls) -> bool:
     if duplicate_counter < 2:
         return True
 
-    combined = (
-        [duplicate_value] * duplicate_counter
-        + list(itertools.chain.from_iterable([r.values for r in rolls[1:]]))
+    combined = [duplicate_value] * duplicate_counter + list(
+        itertools.chain.from_iterable([r.values for r in rolls[1:]])
     )
     return not _are_all_values_the_same(combined)
-  
+
 
 def _get_duplicates(values):
     return Counter(values).most_common(1)[0]

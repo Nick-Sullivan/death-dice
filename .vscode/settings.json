@@ -1,33 +1,35 @@
 {
-    "python.analysis.extraPaths": [
-        "./lambda/",
-        // "./lambda/game/handler",
-        // "./lambda/game/layer/python",
-        // "./lambda/history/layer/python"
-    ],
-    "python.testing.pytestArgs": [
-        "-n",
-        "auto",
-        "--headed",
-        // "--browser=firefox",
-        "--browser=chromium",
-        // "--browser=webkit"
-    ],
-    "python.testing.unittestEnabled": false,
-    "python.testing.pytestEnabled": true,
-    "python.envFile": "${workspaceFolder}/.env",
-    "[python]": {
-        "editor.defaultFormatter": "ms-python.autopep8",
-        "editor.codeActionsOnSave": {
-            "source.fixAll": "never",
-            "source.organizeImports": "never",
-            "source.organizeImports.ruff": "explicit"
-        },
-        "editor.insertSpaces": true,
-        "editor.formatOnSave": false,
-        "editor.tabSize": 4,
-        "editor.formatOnType": false,
-        "editor.detectIndentation": false,
+  "python.analysis.extraPaths": [
+    "./lambda/"
+    // "./lambda/game/handler",
+    // "./lambda/game/layer/python",
+    // "./lambda/history/layer/python"
+  ],
+  "python.testing.pytestArgs": [
+    "-n",
+    "auto",
+    "--headed",
+    // "--browser=firefox",
+    "--browser=chromium"
+    // "--browser=webkit"
+  ],
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestEnabled": true,
+  "python.envFile": "${workspaceFolder}/.env",
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.codeActionsOnSave": {
+      "source.fixAll": "never",
+      "source.organizeImports": "never",
+      "source.organizeImports.ruff": "explicit"
     },
-    "python.formatting.provider": "none",
+    "editor.insertSpaces": true,
+    "editor.formatOnSave": false,
+    "editor.tabSize": 4,
+    "editor.formatOnType": false,
+    "editor.detectIndentation": false
+  },
+  "python.formatting.provider": "none",
+  // Use the venv's ruff (pinned by uv.lock) so the editor matches `mise run lint`
+  "ruff.importStrategy": "fromEnvironment"
 }

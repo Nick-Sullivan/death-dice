@@ -1,5 +1,3 @@
-
-
 from dataclasses import dataclass
 
 from domain_models import GameAction
@@ -24,10 +22,10 @@ class RollDiceHandler:
 
     def handle(self, command: RollDiceCommand):
         return self.roll_dice(command)
-    
+
     @concurrency_retry
     def roll_dice(self, command: RollDiceCommand):
-        
+
         session = self.session_store.get(command.session_id)
 
         game = self.game_store.get(session.game_id)
@@ -43,7 +41,9 @@ class RollDiceHandler:
         new_roll = self.mediator.send(DecideDiceValuesCommand(player.rolls, player.win_counter, player.nickname))
         player.rolls.append(new_roll)
 
-        roll_result = self.mediator.send(CalculateIndividualResultCommand(player.rolls, player.nickname == game.mr_eleven))
+        roll_result = self.mediator.send(
+            CalculateIndividualResultCommand(player.rolls, player.nickname == game.mr_eleven)
+        )
 
         player.finished = roll_result.turn_finished
         player.outcome = roll_result.note
@@ -51,8 +51,8 @@ class RollDiceHandler:
         is_round_finished = all([p.finished for p in game.players])
         if is_round_finished:
             game = self.mediator.send(FinishRoundCommand(game))
-        
+
         with self.transaction_writer.create() as transaction:
             self.game_store.set(game, transaction)
-            
+
         self.mediator.send(NotifyGameStateCommand(game))

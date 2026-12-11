@@ -7,4 +7,3 @@ def disconnect(event, context):
     print(f'connection_id: {connection_id}')
     mediator.send(DestroyConnectionCommand(connection_id))
     return {'statusCode': 200}
-

@@ -1,9 +1,7 @@
-
 from abc import ABC, abstractmethod
 
 
 class ITransaction(ABC):
-
     @abstractmethod
     def __enter__(self):
         pass

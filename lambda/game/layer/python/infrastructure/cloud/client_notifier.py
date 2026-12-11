@@ -23,10 +23,7 @@ class ClientNotifier(IClientNotifier):
             return
 
         try:
-            self.websocket.post_to_connection(
-                ConnectionId=connection_id,
-                Data=json.dumps(data)
-            )
+            self.websocket.post_to_connection(ConnectionId=connection_id, Data=json.dumps(data))
         except ClientError as e:
             if e.response['Error']['Code'] == 'GoneException':
                 return

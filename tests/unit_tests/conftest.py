@@ -1,4 +1,3 @@
-
 import os
 import uuid
 
@@ -146,7 +145,6 @@ def stop_spectating(start_spectating, connection_id, connection_id_b, session_id
 
 
 class Case:
-
     def __init__(self) -> None:
         self.websocket_store = infrastructure_instances[IWebsocketConnectionStore]
         self.connection_id = None
@@ -159,7 +157,7 @@ class Case:
     def with_connection(self):
         self.connection_id = mediator.send(CreateConnectionCommand(uuid.uuid4())).connection_id
         return self.connection_id
-    
+
     def with_destroyed_connection(self):
         if self.connection_id is None:
             self.with_connection()
@@ -212,7 +210,7 @@ class Case:
             self.with_second_connection()
         self.second_session_id = mediator.send(CreateSessionIdCommand(self.second_connection_id))
         return self.second_session_id
-    
+
     def with_second_nickname(self, nickname):
         mediator.send(SetNicknameCommand(self.second_session_id, '', nickname))
         self.second_nickname = nickname
@@ -231,7 +229,7 @@ class Case:
     def with_second_rolled_dice(self):
         mediator.send(RollDiceCommand(self.second_session_id))
 
-    
+
 @pytest.fixture
 def given_user_is_new() -> Case:
     case = Case()
@@ -244,11 +242,13 @@ def given_user_is_connected() -> Case:
     case.with_connection()
     yield case
 
+
 @pytest.fixture
 def given_user_has_session() -> Case:
     case = Case()
     case.with_session()
     yield case
+
 
 @pytest.fixture
 def given_user_has_game() -> Case:
@@ -256,12 +256,14 @@ def given_user_has_game() -> Case:
     case.with_game()
     yield case
 
+
 @pytest.fixture
 def given_session_is_pending_timeout() -> Case:
     case = Case()
     case.with_session()
     case.with_destroyed_connection()
     yield case
+
 
 @pytest.fixture
 def given_two_player_game() -> Case:

@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models.commands import DestroySessionCommand, LeaveGameCommand, NotifyConnectionsCommand
@@ -20,16 +19,13 @@ class DestroySessionHandler:
     def destroy_session(self, command: DestroySessionCommand):
 
         with self.transaction_writer.create() as transaction:
-
             session = self.session_store.get(command.session_id)
-            
+
             self.session_store.delete(session, transaction)
 
             if session.game_id:
                 self.mediator.send(LeaveGameCommand(command.session_id, session.game_id, transaction))
 
-        self.mediator.send(NotifyConnectionsCommand(
-            connection_ids=[session.connection_id],
-            action='destroySession',
-            data=session.id
-        ))
+        self.mediator.send(
+            NotifyConnectionsCommand(connection_ids=[session.connection_id], action='destroySession', data=session.id)
+        )

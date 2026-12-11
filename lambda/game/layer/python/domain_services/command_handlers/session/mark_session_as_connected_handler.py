@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models import SessionAction
@@ -19,8 +18,6 @@ class MarkSessionAsConnectedHandler:
         self.session_store.set(session, command.transaction)
 
         if session.game_id:
-            self.mediator.send(MarkPlayerAsConnectedCommand(
-                command.session_id,
-                session.game_id,
-                transaction=command.transaction
-            ))
+            self.mediator.send(
+                MarkPlayerAsConnectedCommand(command.session_id, session.game_id, transaction=command.transaction)
+            )

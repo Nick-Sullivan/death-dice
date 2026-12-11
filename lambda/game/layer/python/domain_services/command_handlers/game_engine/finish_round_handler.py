@@ -17,7 +17,7 @@ class FinishRoundHandler:
 
         command.game.round_finished = all([r.turn_finished for r in results.values()])
         command.game.mr_eleven = mr_eleven if mr_eleven is not None else ''
-        
+
         for player in command.game.players:
             player.outcome = results[player.id].note
             player.finished = results[player.id].turn_finished
@@ -29,6 +29,5 @@ class FinishRoundHandler:
                 player.win_counter += 1
             elif results[player.id].type == RollResultType.LOSER:
                 player.win_counter = 0
-            
+
         return command.game
-        

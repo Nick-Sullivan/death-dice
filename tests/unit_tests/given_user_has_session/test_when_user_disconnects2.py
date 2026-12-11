@@ -1,4 +1,3 @@
-
 import pytest
 from domain_models import SessionAction
 
@@ -15,9 +14,5 @@ def test_it_marks_session_as_pending(case, session_store):
 
 
 def test_it_publishes_an_event(case, event_publisher):
-    events = [
-        e for e in event_publisher.events['Websocket']
-        if e['connection_id'] == case.connection_id
-    ]
+    events = [e for e in event_publisher.events['Websocket'] if e['connection_id'] == case.connection_id]
     assert len(events) == 1
-    

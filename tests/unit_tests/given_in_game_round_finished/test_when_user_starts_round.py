@@ -1,4 +1,3 @@
-
 import pytest
 from domain_models import GameAction, RollResultNote
 
@@ -24,11 +23,8 @@ def test_it_updates_players(case, game_store):
         assert player.outcome == RollResultNote.NONE
         assert player.finished is False
         assert player.rolls == []
-  
+
 
 def test_it_notifies_players(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.connection_id]
-        if n['action'] == 'gameState'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.connection_id] if n['action'] == 'gameState']
     assert len(notifications) == 1

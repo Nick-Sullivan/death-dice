@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models import WebsocketConnectionItem
@@ -21,4 +20,3 @@ class CreateConnectionHandler:
         with self.transaction_writer.create() as transaction:
             self.websocket_connection_store.create(connection, transaction)
         return connection
-    

@@ -28,17 +28,10 @@ def test_it_updates_player_state(case, game_store):
 
 
 def test_it_notifies_rolling_player(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.connection_id]
-        if n['action'] == 'gameState'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.connection_id] if n['action'] == 'gameState']
     assert len(notifications) == 1
 
-  
+
 def test_it_notifies_existing_players(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.second_connection_id]
-        if n['action'] == 'gameState'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.second_connection_id] if n['action'] == 'gameState']
     assert len(notifications) == 1
-    

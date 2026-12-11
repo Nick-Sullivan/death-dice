@@ -17,21 +17,25 @@ class SessionStore(ISessionStore):
         item.version = 0
         item.modified_at = datetime.now(timezone.utc)
 
-        transaction.write({
-            'Put': {
-                'TableName': self.table_name,
-                'Item': SessionItem.serialise(item),
-                'ConditionExpression': 'attribute_not_exists(id)',
+        transaction.write(
+            {
+                'Put': {
+                    'TableName': self.table_name,
+                    'Item': SessionItem.serialise(item),
+                    'ConditionExpression': 'attribute_not_exists(id)',
+                }
             }
-        })
+        )
 
     def get(self, id: str) -> SessionItem:
         assert isinstance(id, str)
 
-        item = self.client.get_item(**{
-            'TableName': self.table_name,
-            'Key': {'id': {'S': id}},
-        })
+        item = self.client.get_item(
+            **{
+                'TableName': self.table_name,
+                'Key': {'id': {'S': id}},
+            }
+        )
 
         if 'Item' not in item:
             raise SessionNotFoundException(f'Unable to get connection {id}')
@@ -45,24 +49,28 @@ class SessionStore(ISessionStore):
         item.version += 1
         item.modified_at = datetime.now(timezone.utc)
 
-        transaction.write({
-            'Put': {
-                'TableName': self.table_name,
-                'Item': SessionItem.serialise(item),
-                'ConditionExpression': 'attribute_exists(id) AND version = :v',
-                'ExpressionAttributeValues': {':v': {'N': str(item.version-1)}},
+        transaction.write(
+            {
+                'Put': {
+                    'TableName': self.table_name,
+                    'Item': SessionItem.serialise(item),
+                    'ConditionExpression': 'attribute_exists(id) AND version = :v',
+                    'ExpressionAttributeValues': {':v': {'N': str(item.version - 1)}},
+                }
             }
-        })
+        )
 
     def delete(self, item: SessionItem, transaction: ITransaction):
         assert isinstance(item, SessionItem)
-        transaction.write({
-            'Delete': {
-                'TableName': self.table_name,
-                'Key': {'id': {'S': item.id}},
-                'ConditionExpression': 'attribute_exists(id) AND version = :v',
-                'ExpressionAttributeValues': {
-                    ':v': {'N': str(item.version)},
-                },
+        transaction.write(
+            {
+                'Delete': {
+                    'TableName': self.table_name,
+                    'Key': {'id': {'S': item.id}},
+                    'ConditionExpression': 'attribute_exists(id) AND version = :v',
+                    'ExpressionAttributeValues': {
+                        ':v': {'N': str(item.version)},
+                    },
+                }
             }
-        })
+        )

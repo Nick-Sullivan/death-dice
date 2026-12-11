@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 from typing import Dict, List
 
@@ -142,7 +141,7 @@ class MarkPlayerAsPendingCommand:
     session_id: str
     game_id: str
     transaction: ITransaction
-    
+
 
 @dataclass
 class MarkPlayerAsConnectedCommand:
@@ -156,11 +155,10 @@ class LeaveGameCommand:
     session_id: str
     game_id: str
     transaction: ITransaction
-    
+
 
 @dataclass
 class DecideDiceValuesCommand:
     prev_rolls: List[Roll]
     win_counter: int
     player_name: str
-    

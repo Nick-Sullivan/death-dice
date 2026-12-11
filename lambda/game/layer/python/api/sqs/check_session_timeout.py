@@ -1,4 +1,3 @@
-
 import json
 
 from domain_models.commands import CheckSessionTimeoutCommand

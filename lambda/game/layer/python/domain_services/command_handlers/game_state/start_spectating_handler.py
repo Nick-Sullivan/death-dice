@@ -1,5 +1,3 @@
-
-
 from dataclasses import dataclass
 
 from domain_models import GameAction, Spectator
@@ -30,11 +28,7 @@ class StartSpectatingHandler:
         game.modified_action = GameAction.START_SPECTATING
         game.modified_by = session.id
         game.players.remove(player)
-        game.spectators.append(Spectator(
-            id=player.id,
-            account_id=player.account_id,
-            nickname=player.nickname
-        ))
+        game.spectators.append(Spectator(id=player.id, account_id=player.account_id, nickname=player.nickname))
 
         is_round_now_finished = all([p.finished for p in game.players])
         if not game.round_finished and is_round_now_finished:

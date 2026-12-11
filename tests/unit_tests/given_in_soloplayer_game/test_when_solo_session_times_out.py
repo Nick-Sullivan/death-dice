@@ -1,4 +1,3 @@
-
 import pytest
 from domain_services.interfaces import GameNotFoundException, SessionNotFoundException
 

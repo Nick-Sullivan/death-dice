@@ -1,4 +1,3 @@
-
 import pytest
 from domain_services.interfaces import SessionNotFoundException
 
@@ -18,10 +17,7 @@ def test_it_destroys_session(case, session_store):
 
 
 def test_it_notifies_remaining_connections(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.second_connection_id]
-        if n['action'] == 'gameState'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.second_connection_id] if n['action'] == 'gameState']
     assert len(notifications) == 1
     assert notifications[0]['action'] == 'gameState'
 
@@ -34,4 +30,3 @@ def test_it_doesnt_destroy_the_game(case, game_store):
 def test_it_ends_the_round_if_finished(case, game_store):
     game = game_store.get(case.game_id)
     assert game.round_finished is True
-  

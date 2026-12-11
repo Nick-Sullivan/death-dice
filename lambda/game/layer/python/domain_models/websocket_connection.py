@@ -9,27 +9,27 @@ from dateutil import parser
 
 @dataclass
 class WebsocketConnectionItem:
-  connection_id: str
-  session_id: str
-  modified_at: datetime = None
-  version: int = None
+    connection_id: str
+    session_id: str
+    modified_at: datetime = None
+    version: int = None
 
-  @staticmethod
-  def serialise(obj):
-    serialiser = TypeSerializer()
-    item_dict = asdict(obj)
+    @staticmethod
+    def serialise(obj):
+        serialiser = TypeSerializer()
+        item_dict = asdict(obj)
 
-    # Datetimes
-    item_dict['modified_at'] = item_dict['modified_at'].strftime('%Y-%m-%d %H:%M:%S.%f')
+        # Datetimes
+        item_dict['modified_at'] = item_dict['modified_at'].strftime('%Y-%m-%d %H:%M:%S.%f')
 
-    return serialiser.serialize(item_dict)['M']
+        return serialiser.serialize(item_dict)['M']
 
-  @staticmethod
-  def deserialise(items):
-    deserialiser = TypeDeserializer()
-    item_dict = deserialiser.deserialize({'M': items})
+    @staticmethod
+    def deserialise(items):
+        deserialiser = TypeDeserializer()
+        item_dict = deserialiser.deserialize({'M': items})
 
-    # Datetimes
-    item_dict['modified_at'] = parser.parse(item_dict['modified_at'])
+        # Datetimes
+        item_dict['modified_at'] = parser.parse(item_dict['modified_at'])
 
-    return WebsocketConnectionItem(**item_dict)
+        return WebsocketConnectionItem(**item_dict)

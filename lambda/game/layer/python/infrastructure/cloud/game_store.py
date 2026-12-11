@@ -19,23 +19,22 @@ class GameStore(IGameStore):
         item.version = 0
         item.modified_at = datetime.now(timezone.utc)
 
-        transaction.write({
-            'Put': {
-                'TableName': self.table_name,
-                'Item': GameState.serialise(item),
-                'ConditionExpression': 'attribute_not_exists(id)',
+        transaction.write(
+            {
+                'Put': {
+                    'TableName': self.table_name,
+                    'Item': GameState.serialise(item),
+                    'ConditionExpression': 'attribute_not_exists(id)',
+                }
             }
-        })
+        )
 
     def get(self, id: str) -> GameState:
 
         if not self.is_valid_game_id(id):
             raise GameNotFoundException(f'Invalid game {id}')
 
-        item = self.client.get_item(**{
-            'TableName': self.table_name,
-            'Key': {'id': {'S': id}}
-        })
+        item = self.client.get_item(**{'TableName': self.table_name, 'Key': {'id': {'S': id}}})
 
         if 'Item' not in item:
             raise GameNotFoundException(f'Unable to get game {id}')
@@ -49,33 +48,39 @@ class GameStore(IGameStore):
         item.version += 1
         item.modified_at = datetime.now(timezone.utc)
 
-        transaction.write({
-            'Put': {
-                'TableName': self.table_name,
-                'Item': GameState.serialise(item),
-                'ConditionExpression': 'attribute_exists(id) AND version = :v',
-                'ExpressionAttributeValues': {':v': {'N': str(item.version-1)}},
+        transaction.write(
+            {
+                'Put': {
+                    'TableName': self.table_name,
+                    'Item': GameState.serialise(item),
+                    'ConditionExpression': 'attribute_exists(id) AND version = :v',
+                    'ExpressionAttributeValues': {':v': {'N': str(item.version - 1)}},
+                }
             }
-        })
+        )
 
     def delete(self, item: GameState, transaction: ITransaction):
         assert isinstance(item, GameState)
-        transaction.write({
-            'Delete': {
-                'TableName': self.table_name,
-                'Key': {'id': {'S': item.id}},
-                'ConditionExpression': 'attribute_exists(id) AND version = :v',
-                'ExpressionAttributeValues': {
-                    ':v': {'N': str(item.version)},
-                },
+        transaction.write(
+            {
+                'Delete': {
+                    'TableName': self.table_name,
+                    'Key': {'id': {'S': item.id}},
+                    'ConditionExpression': 'attribute_exists(id) AND version = :v',
+                    'ExpressionAttributeValues': {
+                        ':v': {'N': str(item.version)},
+                    },
+                }
             }
-        })
+        )
 
     def create_unique_game_id(self) -> str:
-        items = self.client.scan(**{
-            'TableName': self.table_name,
-            'ProjectionExpression': 'id',
-        })
+        items = self.client.scan(
+            **{
+                'TableName': self.table_name,
+                'ProjectionExpression': 'id',
+            }
+        )
         existing_ids = {item['id']['S'] for item in items['Items']}
 
         game_id = None

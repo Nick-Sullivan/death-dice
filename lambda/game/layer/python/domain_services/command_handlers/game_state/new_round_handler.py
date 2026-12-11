@@ -1,5 +1,3 @@
-
-
 from dataclasses import dataclass
 
 from domain_models import GameAction, RollResultNote
@@ -17,13 +15,13 @@ class NewRoundHandler:
     transaction_writer: ITransactionWriter
 
     def handle(self, command: NewRoundCommand) -> str:
-       return self.new_round(command)
+        return self.new_round(command)
 
     @concurrency_retry
     def new_round(self, command: NewRoundCommand):
-        
+
         session = self.session_store.get(command.session_id)
-            
+
         game = self.game_store.get(session.game_id)
 
         if not game.round_finished:
@@ -38,8 +36,8 @@ class NewRoundHandler:
             player.outcome = RollResultNote.NONE
             player.finished = False
             player.rolls = []
-            
+
         with self.transaction_writer.create() as transaction:
             self.game_store.set(game, transaction)
-            
+
         self.mediator.send(NotifyGameStateCommand(game))

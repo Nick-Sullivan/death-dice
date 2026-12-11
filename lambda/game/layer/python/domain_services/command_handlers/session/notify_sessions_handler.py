@@ -1,5 +1,3 @@
-
-
 from dataclasses import dataclass
 
 from domain_models.commands import NotifyConnectionsCommand, NotifySessionsCommand

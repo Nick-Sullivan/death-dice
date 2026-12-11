@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 from typing import Dict, List
 
@@ -14,7 +13,7 @@ from ...interfaces import IMediator
 @dataclass
 class CalculateGroupResultHandler:
     mediator: IMediator
-   
+
     def handle(self, command: CalculateGroupResultCommand) -> (Dict[str, RollResult], str):
         """Check each win and loss conditions, incrementally removing losers that can't win"""
         self.player_rolls = command.player_rolls
@@ -44,7 +43,7 @@ class CalculateGroupResultHandler:
         for player, result in self.contenders.items():
             if result.type == RollResultType.LOSER:
                 self.result[player] = result
-        
+
         self.contenders = {p: r for p, r in self.contenders.items() if p not in self.result}
 
     def _remove_three_way_tie(self):
@@ -60,7 +59,7 @@ class CalculateGroupResultHandler:
 
         if not is_tie:
             return
-        
+
         for player, result in self.contenders.items():
             if result.note == RollResultNote.NONE:
                 result.note = RollResultNote.THREE_WAY_TIE
@@ -89,11 +88,11 @@ class CalculateGroupResultHandler:
             elif max_value == 11 and roll_totals[player] == 11:
                 result.note = RollResultNote.WINNER
                 result.type = RollResultType.NO_CHANGE
-            
+
             elif result.note == RollResultNote.NONE:
                 result.note = RollResultNote.SIP_DRINK
                 result.type = RollResultType.LOSER
-            
+
             else:
                 result.type = RollResultType.LOSER
 
@@ -104,7 +103,7 @@ class CalculateGroupResultHandler:
         """Removes players from contention everyone rolled a tie"""
         if not self.contenders:
             return
-        
+
         roll_totals = self._get_contendor_roll_totals()
 
         max_value = max(roll_totals.values())
@@ -115,7 +114,6 @@ class CalculateGroupResultHandler:
             return
 
         for player, result in self.contenders.items():
-
             if result.note == RollResultNote.NONE:
                 if max_value == 8 and roll_totals[player] == 8:
                     result.note = RollResultNote.COCKRING_HANDS
@@ -125,7 +123,7 @@ class CalculateGroupResultHandler:
             result.type = RollResultType.LOSER
 
             self.result[player] = result
-        
+
         self.contenders = {p: r for p, r in self.contenders.items() if p not in self.result}
 
     def _remove_low_scores(self):
@@ -151,10 +149,7 @@ class CalculateGroupResultHandler:
         self.contenders = {p: r for p, r in self.contenders.items() if p not in self.result}
 
     def _get_contendor_roll_totals(self):
-        return {
-            p: sum(self._get_values_from_rolls(self.player_rolls[p]))
-            for p in self.contenders
-        }
+        return {p: sum(self._get_values_from_rolls(self.player_rolls[p])) for p in self.contenders}
 
     def _calculate_new_mr_eleven(self) -> str:
         """Determine who is the new Mr Eleven"""
@@ -166,7 +161,7 @@ class CalculateGroupResultHandler:
         for k, v in roll_totals.items():
             if v == 11:
                 return k
-        
+
         return self.mr_eleven
 
     def _get_values_from_rolls(self, rolls) -> List[int]:

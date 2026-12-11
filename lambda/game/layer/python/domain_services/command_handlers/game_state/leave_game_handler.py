@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models import GameAction, GameState
@@ -23,22 +22,16 @@ class LeaveGameHandler:
             return None
 
         if self._is_spectator(command.session_id, game):
-            game.spectators = [
-                s for s in game.spectators
-                if s.id != command.session_id
-            ]
+            game.spectators = [s for s in game.spectators if s.id != command.session_id]
         else:
-            game.players = [
-                p for p in game.players
-                if p.id != command.session_id
-            ]
+            game.players = [p for p in game.players if p.id != command.session_id]
             if self._is_round_finished(game):
                 game = self.mediator.send(FinishRoundCommand(game))
 
         self.game_store.set(game, command.transaction)
 
         command.transaction.then(lambda: self.mediator.send(NotifyGameStateCommand(game)))
-        
+
     @staticmethod
     def _is_last_connection(game: GameState):
         return len(game.players) + len(game.spectators) <= 1

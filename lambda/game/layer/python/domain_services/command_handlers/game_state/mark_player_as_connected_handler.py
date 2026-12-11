@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models import ConnectionStatus
@@ -16,7 +15,7 @@ class MarkPlayerAsConnectedHandler:
 
         game = self.game_store.get(command.game_id)
 
-        player = next(p for p in game.players+game.spectators if p.id == command.session_id)
+        player = next(p for p in game.players + game.spectators if p.id == command.session_id)
         player.connection_status = ConnectionStatus.CONNECTED
 
         self.game_store.set(game, command.transaction)

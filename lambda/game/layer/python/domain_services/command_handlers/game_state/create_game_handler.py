@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models import ConnectionStatus, GameAction, GameState, Player, RollResultNote, SessionAction
@@ -18,7 +17,7 @@ class CreateGameHandler:
 
     def handle(self, command: CreateGameCommand):
         return self._create_game(command)
-    
+
     @concurrency_retry
     def _create_game(self, command: CreateGameCommand) -> GameState:
         game_id = self.game_store.create_unique_game_id()
@@ -32,16 +31,18 @@ class CreateGameHandler:
             mr_eleven='',
             round_id=0,
             round_finished=True,
-            players=[Player(
-                id=session.id,
-                account_id=session.account_id,
-                nickname=session.nickname,
-                win_counter=0,
-                finished=False,
-                outcome=RollResultNote.NONE,
-                rolls=[],
-                connection_status=ConnectionStatus.CONNECTED,
-            )],
+            players=[
+                Player(
+                    id=session.id,
+                    account_id=session.account_id,
+                    nickname=session.nickname,
+                    win_counter=0,
+                    finished=False,
+                    outcome=RollResultNote.NONE,
+                    rolls=[],
+                    connection_status=ConnectionStatus.CONNECTED,
+                )
+            ],
             spectators=[],
             modified_action=GameAction.CREATE_GAME,
             modified_by=session.id,
@@ -51,11 +52,13 @@ class CreateGameHandler:
             self.game_store.create(game, transaction)
             self.session_store.set(session, transaction)
 
-        self.mediator.send(NotifyConnectionsCommand(
-            [session.connection_id],
-            action='joinGame',
-            data=game.id,
-        ))
+        self.mediator.send(
+            NotifyConnectionsCommand(
+                [session.connection_id],
+                action='joinGame',
+                data=game.id,
+            )
+        )
 
         self.mediator.send(NotifyGameStateCommand(game))
 
@@ -65,7 +68,5 @@ class CreateGameHandler:
 
     def _publish_new_game_event(self, game_id: str):
         self.event_publisher.publish_event(
-            source='GameCreated',
-            detail_type='Game created',
-            detail={'game_id': game_id}
+            source='GameCreated', detail_type='Game created', detail={'game_id': game_id}
         )

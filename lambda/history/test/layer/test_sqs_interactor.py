@@ -23,8 +23,8 @@
 
 #   def test_send_messages(self, obj, sqs_mock):
 #     obj.send_messages([{
-#       'eventID': 'abcd', 
-#       'eventName': 'MODIFY', 
+#       'eventID': 'abcd',
+#       'eventName': 'MODIFY',
 #     }])
 
 #     sqs_mock.send_message_batch.assert_called_once_with(
@@ -33,7 +33,7 @@
 #         {
 #           'Id': 'abcd',
 #           'MessageBody': '{"eventID": "abcd", "eventName": "MODIFY"}',
-#         }  
+#         }
 #       ])
 
 #   def test_get_messages(self, obj, sqs_mock):

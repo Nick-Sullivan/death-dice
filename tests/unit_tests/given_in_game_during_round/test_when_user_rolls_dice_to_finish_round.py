@@ -1,4 +1,3 @@
-
 import pytest
 from domain_models import GameAction, RollResultNote
 
@@ -19,8 +18,8 @@ def game(case, game_store):
 
 
 def test_it_updates_game_state(case, game):
-  assert game.modified_action == GameAction.ROLL_DICE
-  assert game.round_finished is True
+    assert game.modified_action == GameAction.ROLL_DICE
+    assert game.round_finished is True
 
 
 def test_it_updates_winning_player_state(case, game):
@@ -40,17 +39,10 @@ def test_it_updates_losing_player_state(case, game):
 
 
 def test_it_notifies_rolling_player(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.connection_id]
-        if n['action'] == 'gameState'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.connection_id] if n['action'] == 'gameState']
     assert len(notifications) == 1
 
-  
+
 def test_it_notifies_existing_players(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.second_connection_id]
-        if n['action'] == 'gameState'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.second_connection_id] if n['action'] == 'gameState']
     assert len(notifications) == 1
-    

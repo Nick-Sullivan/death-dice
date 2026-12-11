@@ -60,107 +60,120 @@ def check_session_timeout(event, context):
 if __name__ == '__main__':
     import json
     import sys
+
     func_name = sys.argv[1]
     connection_id = 'abcd-efgh'
     session_id = '5650893e-6bd8-45ad-baab-041f5e9c81c6'
     if func_name == 'connect':
-        response = connect({
-            'requestContext': {
-                'connectionId': connection_id
-            }
-        }, None)
+        response = connect({'requestContext': {'connectionId': connection_id}}, None)
     if func_name == 'create_game':
-        create_game({
-        'requestContext': {
-            'connectionId': connection_id
-        },
-            'body': json.dumps({'data': {
-                'sessionId': session_id
-            }})
-        }, None)
+        create_game(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps({'data': {'sessionId': session_id}}),
+            },
+            None,
+        )
     if func_name == 'disconnect':
-        disconnect({
-            'requestContext': {
-                'connectionId': connection_id
+        disconnect(
+            {
+                'requestContext': {'connectionId': connection_id},
             },
-        }, None)
+            None,
+        )
     if func_name == 'get_session':
-        get_session({
-            'requestContext': {
-                'connectionId': connection_id
+        get_session(
+            {
+                'requestContext': {'connectionId': connection_id},
             },
-        }, None)
+            None,
+        )
     if func_name == 'destroy_session':
-        destroy_session({
-            'requestContext': {
-                'connectionId': connection_id
+        destroy_session(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps({'data': {'sessionId': session_id}}),
             },
-            'body': json.dumps({'data': {
-                'sessionId': session_id
-            }})
-        }, None)
+            None,
+        )
     if func_name == 'join_game':
-        join_game({
-            'requestContext': {
-                'connectionId': connection_id
+        join_game(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps({'data': {'gameId': 'KHHF', 'sessionId': session_id}}),
             },
-            'body': json.dumps({'data': {
-                'gameId': 'KHHF',
-                'sessionId': session_id
-            }})
-        }, None)
+            None,
+        )
     if func_name == 'new_round':
-        new_round({
-            'requestContext': {
-                'connectionId': connection_id
+        new_round(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps({'data': {'sessionId': session_id}}),
             },
-            'body': json.dumps({'data': {
-                'sessionId': session_id
-            }})
-        }, None)
+            None,
+        )
     if func_name == 'roll_dice':
-        roll_dice({
-            'requestContext': {
-                'connectionId': connection_id
+        roll_dice(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps({'data': {'sessionId': session_id}}),
             },
-            'body': json.dumps({'data': {
-                'sessionId': session_id
-            }})
-        }, None)
+            None,
+        )
     if func_name == 'set_nickname':
-        set_nickname({
-            'requestContext': {
-                'connectionId': connection_id
+        set_nickname(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps(
+                    {
+                        'data': {
+                            'sessionId': session_id,
+                            'nickname': 'nick_name',
+                        }
+                    }
+                ),
             },
-            'body': json.dumps({'data': {
-                'sessionId': session_id,
-                'nickname': 'nick_name',
-            }})
-        }, None)
+            None,
+        )
     if func_name == 'set_session':
-        set_session({
-            'requestContext': {
-                'connectionId': connection_id
+        set_session(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps(
+                    {
+                        'data': {
+                            'sessionId': session_id,
+                        }
+                    }
+                ),
             },
-            'body': json.dumps({'data': {
-                'sessionId': session_id,
-            }})
-        }, None)
+            None,
+        )
     if func_name == 'start_spectating':
-        start_spectating({
-            'requestContext': {
-                'connectionId': connection_id
+        start_spectating(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps(
+                    {
+                        'data': {
+                            'sessionId': session_id,
+                        }
+                    }
+                ),
             },
-            'body': json.dumps({'data': {
-                'sessionId': session_id,
-            }})
-        }, None)
+            None,
+        )
     if func_name == 'stop_spectating':
-        stop_spectating({
-            'requestContext': {
-                'connectionId': connection_id
+        stop_spectating(
+            {
+                'requestContext': {'connectionId': connection_id},
+                'body': json.dumps(
+                    {
+                        'data': {
+                            'sessionId': session_id,
+                        }
+                    }
+                ),
             },
-            'body': json.dumps({'data': {
-                'sessionId': session_id,
-            }})
-        }, None)
+            None,
+        )

@@ -2,7 +2,6 @@ from opyoid import Injector, Module
 
 
 class DependencyInjector(Module):
-
     handlers = []
     dependencies = {}
     instance_cache = {}
@@ -29,4 +28,3 @@ class DependencyInjector(Module):
             self.bind(handler)
         for interface_cls, instance in self.dependencies.items():
             self.bind(interface_cls, to_instance=instance)
-        

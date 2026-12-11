@@ -4,8 +4,7 @@ from domain_models import WebsocketConnectionItem
 from domain_services.interfaces import ITransaction, IWebsocketConnectionStore, WebsocketConnectionNotFoundException
 
 
-class WebsocketConnectionStore(IWebsocketConnectionStore) :
-  
+class WebsocketConnectionStore(IWebsocketConnectionStore):
     def __init__(self):
         self.cache = {}
 
@@ -26,4 +25,3 @@ class WebsocketConnectionStore(IWebsocketConnectionStore) :
 
     def delete(self, item: WebsocketConnectionItem, transaction: ITransaction):
         self.cache.pop(item.connection_id)
-  

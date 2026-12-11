@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models.commands import NotifyConnectionsCommand
@@ -19,7 +18,4 @@ class NotifyConnectionsHandler:
         if command.error:
             message['error'] = command.error
 
-        self.client_notifier.send_notification(
-            command.connection_ids,
-            message
-        )
+        self.client_notifier.send_notification(command.connection_ids, message)

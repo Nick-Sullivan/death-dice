@@ -1,5 +1,3 @@
-
-
 from dataclasses import dataclass
 
 from domain_models import WebsocketConnectionItem
@@ -24,34 +22,29 @@ class SetSessionIdHandler:
         connection.session_id = command.session_id
 
         with self.transaction_writer.create() as transaction:
-            
             transaction.then(lambda: self._send_successful_session_message(connection))
 
             try:
-                self.mediator.send(MarkSessionAsConnectedCommand(
-                    connection_id=command.connection_id,
-                    session_id=command.session_id,
-                    transaction=transaction
-                ))
+                self.mediator.send(
+                    MarkSessionAsConnectedCommand(
+                        connection_id=command.connection_id, session_id=command.session_id, transaction=transaction
+                    )
+                )
             except SessionNotFoundException:
                 self._send_invalid_session_message(command.connection_id)
                 transaction.clear()
                 return
 
             self.websocket_connection_store.set(connection, transaction)
-        
 
     def _send_invalid_session_message(self, connection_id: str):
-        self.mediator.send(NotifyConnectionsCommand(
-            connection_ids=[connection_id],
-            action='setSession',
-            error='Invalid session ID'
-        ))
+        self.mediator.send(
+            NotifyConnectionsCommand(connection_ids=[connection_id], action='setSession', error='Invalid session ID')
+        )
 
     def _send_successful_session_message(self, connection: WebsocketConnectionItem):
-        self.mediator.send(NotifyConnectionsCommand(
-            connection_ids=[connection.connection_id],
-            action='getSession',
-            data=connection.session_id
-        ))
-    
+        self.mediator.send(
+            NotifyConnectionsCommand(
+                connection_ids=[connection.connection_id], action='getSession', data=connection.session_id
+            )
+        )

@@ -1,4 +1,3 @@
-
 from dataclasses import dataclass
 
 from domain_models.commands import DestroyConnectionCommand, MarkSessionAsPendingCommand
@@ -25,11 +24,13 @@ class DestroyConnectionHandler:
             self.websocket_connection_store.delete(connection, transaction)
 
             if connection.session_id:
-                self.mediator.send(MarkSessionAsPendingCommand(
-                    session_id=connection.session_id,
-                    transaction=transaction,
-                ))
-                
+                self.mediator.send(
+                    MarkSessionAsPendingCommand(
+                        session_id=connection.session_id,
+                        transaction=transaction,
+                    )
+                )
+
         if connection.session_id:
             self.event_publisher.publish_event(
                 source='Websocket',
@@ -37,5 +38,5 @@ class DestroyConnectionHandler:
                 detail={
                     'connection_id': command.connection_id,
                     'session_id': connection.session_id,
-                }
+                },
             )

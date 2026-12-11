@@ -26,50 +26,32 @@ Rules:
 
 # Setting up
 
-```
-python3 -m venv .venv
-./.venv/Scripts/activate
-pip install pytest boto3 playwright pytest-playwright pytest-xdist snakeviz awswrangler mediatr opyoid
-playwright install-deps
-playwright install
-```
+Tools (Python, uv, Terraform, Flutter) are pinned in `mise.toml`.
 
 ```
-cd lambda/game/libs
-pip install -r requirements.txt --target python
+mise install
+mise run setup          # uv sync + Lambda libs into lambda/game/libs/python
+mise run setup:browser  # Playwright Chromium, only needed for browser tests
 ```
 
+Deploying (the `_permanent` stack holds the history bucket and Cognito, apply it first):
+
 ```
-cd terraform/environments/production
-terraform init
-terraform apply
+mise run tf:apply stage --permanent
+mise run tf:apply stage
 ```
+
+Run `mise tasks` for everything else.
 
 # Developing locally
 
 To test locally, I use VSCode with extensions `Playwright Test`, `Live Server`, `Terraform`, and `Python`.
 
-## Python tests
-
-pytest
-
-## Browser tests
-
-Run tests (see https://playwright.dev/python/docs/test-runners#cli-arguments for Playwright CLI)
-(To use non-headless mode, uncomment "--headed" in settings.json)
-
-Just unit tests
-
 ```
-python -m pytest tests/unit_tests
-```
-
-All tests
-
-```
-pytest
-pytest -n auto  // for parallel
-pytest --headed // to see the browser
+mise run test           # unit tests, offline
+mise run test:browser   # Playwright against the deployed stage site
+mise run lint
+mise run flutter:run
 ```
 
 # Architecture
@@ -85,7 +67,7 @@ pytest --headed // to see the browser
 
 # Profiling
 
-Running in VSCode will dump a `profile.prof` file. View it with `snakeviz profile.prof`.
+Running in VSCode will dump a `profile.prof` file. View it with `mise run profile`.
 
 # TODO
 

@@ -1,5 +1,3 @@
-
-
 from dataclasses import dataclass
 
 from domain_models import ConnectionStatus, GameAction, Player, RollResultNote, SessionAction
@@ -18,50 +16,48 @@ class JoinGameHandler:
     transaction_writer: ITransactionWriter
 
     def handle(self, command: JoinGameCommand) -> str:
-       return self.join_game(command)
-    
+        return self.join_game(command)
+
     @concurrency_retry
     def join_game(self, command: JoinGameCommand):
-        
+
         session = self.session_store.get(command.session_id)
 
         try:
             game = self.game_store.get(command.game_id)
 
         except GameNotFoundException:
-            self.mediator.send(NotifyConnectionsCommand(
-                [session.connection_id],
-                action='joinGame',
-                error=f'Unable to join game: {command.game_id}'
-            ))
+            self.mediator.send(
+                NotifyConnectionsCommand(
+                    [session.connection_id], action='joinGame', error=f'Unable to join game: {command.game_id}'
+                )
+            )
             return
 
         game.modified_action = GameAction.JOIN_GAME
         game.modified_by = session.id
-        
+
         session.game_id = game.id
         session.modified_action = SessionAction.JOIN_GAME
-        
-        game.players.append(Player(
-            id=session.id,
-            account_id=session.account_id,
-            nickname=session.nickname,
-            win_counter=0,
-            finished=False,
-            outcome=RollResultNote.NONE,
-            rolls=[],
-            connection_status=ConnectionStatus.CONNECTED,
-        ))
+
+        game.players.append(
+            Player(
+                id=session.id,
+                account_id=session.account_id,
+                nickname=session.nickname,
+                win_counter=0,
+                finished=False,
+                outcome=RollResultNote.NONE,
+                rolls=[],
+                connection_status=ConnectionStatus.CONNECTED,
+            )
+        )
 
         with self.transaction_writer.create() as transaction:
             self.game_store.set(game, transaction)
             self.session_store.set(session, transaction)
 
-        self.mediator.send(NotifyConnectionsCommand(
-            [session.connection_id],
-            action='joinGame',
-            data=game.id
-        ))
+        self.mediator.send(NotifyConnectionsCommand([session.connection_id], action='joinGame', data=game.id))
 
         self.mediator.send(NotifyGameStateCommand(game))
 

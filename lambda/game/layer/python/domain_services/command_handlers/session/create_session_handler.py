@@ -1,4 +1,3 @@
-
 import uuid
 from dataclasses import dataclass
 
@@ -25,7 +24,6 @@ class CreateSessionHandler:
         self.session_store.create(session, command.transaction)
 
         return session_id
-
 
     def create_session_id(self) -> str:
         return str(uuid.uuid4())

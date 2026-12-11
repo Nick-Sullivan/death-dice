@@ -1,4 +1,3 @@
-
 import json
 from dataclasses import dataclass
 
@@ -29,7 +28,6 @@ class NotifyGameStateHandler:
 
             # Combine dice rolls into one
             if player.rolls:
-
                 dice_roll = player.rolls[0]
                 for dr in player.rolls[1:]:
                     dice_roll += dr
@@ -41,7 +39,7 @@ class NotifyGameStateHandler:
 
         # Order by player joined time TODO
         player_output.sort(key=lambda x: x['id'])
-        
+
         spectator_output = []
         for spectator in game.spectators:
             entry = {
@@ -57,8 +55,10 @@ class NotifyGameStateHandler:
             'spectators': spectator_output,
             'round': {'complete': game.round_finished},
         }
-        self.mediator.send(NotifySessionsCommand(
-            session_ids=[p.id for p in game.players] + [p.id for p in game.spectators],
-            action='gameState',
-            data=message,
-        ))
+        self.mediator.send(
+            NotifySessionsCommand(
+                session_ids=[p.id for p in game.players] + [p.id for p in game.spectators],
+                action='gameState',
+                data=message,
+            )
+        )

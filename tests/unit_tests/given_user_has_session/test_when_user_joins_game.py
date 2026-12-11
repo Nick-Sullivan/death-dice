@@ -1,4 +1,3 @@
-
 import pytest
 from domain_models import GameAction, SessionAction
 
@@ -30,10 +29,7 @@ def test_it_notifies_connecting_player(case, client_notifier):
     assert 'gameState' in actions
     assert len(actions) == 2
 
-  
+
 def test_it_notifies_existing_player(case, client_notifier):
-    notifications = [
-        n for n in client_notifier.notifications[case.second_connection_id]
-        if n['action'] == 'gameState'
-    ]
+    notifications = [n for n in client_notifier.notifications[case.second_connection_id] if n['action'] == 'gameState']
     assert len(notifications) == 1

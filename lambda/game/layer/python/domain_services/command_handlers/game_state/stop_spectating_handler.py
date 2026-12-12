@@ -4,6 +4,7 @@ from domain_models import ConnectionStatus, GameAction, Player, RollResultNote
 from domain_models.commands import NotifyGameStateCommand, StopSpectatingCommand
 
 from ...interfaces import IGameStore, IMediator, ISessionStore, ITransactionWriter
+from ...transaction_utils import concurrency_retry
 
 
 @dataclass
@@ -14,7 +15,10 @@ class StopSpectatingHandler:
     transaction_writer: ITransactionWriter
 
     def handle(self, command: StopSpectatingCommand):
+        return self.stop_spectating(command)
 
+    @concurrency_retry
+    def stop_spectating(self, command: StopSpectatingCommand):
         session = self.session_store.get(command.session_id)
 
         game = self.game_store.get(session.game_id)

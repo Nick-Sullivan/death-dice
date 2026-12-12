@@ -29,13 +29,13 @@ module "analytics_cache" {
 # The cache is accessed by API
 
 module "analytics_api" {
-  source                = "./../../modules/analytics_api"
-  lambda_folder         = "${path.root}/../../../lambda/analytics"
-  aws_account_id        = var.aws_account_id
-  prefix                = var.prefix
-  cognito_user_pool_arn = var.cognito_user_pool_arn
-  dynamodb_table_arn    = module.analytics_cache.dynamodb_table_arn
-  dynamodb_table_name   = module.analytics_cache.dynamodb_table_name
-  dynamodb_table_config_arn    = module.analytics_cache.dynamodb_table_config_arn
-  dynamodb_table_config_name   = module.analytics_cache.dynamodb_table_config_name
+  source                     = "./../../modules/analytics_api"
+  lambda_folder              = "${path.root}/../../../lambda/analytics"
+  aws_account_id             = var.aws_account_id
+  prefix                     = var.prefix
+  cognito_user_pool_arn      = var.cognito_user_pool_arn
+  dynamodb_table_arn         = module.analytics_cache.dynamodb_table_arn
+  dynamodb_table_name        = module.analytics_cache.dynamodb_table_name
+  dynamodb_table_config_arn  = module.analytics_cache.dynamodb_table_config_arn
+  dynamodb_table_config_name = module.analytics_cache.dynamodb_table_config_name
 }

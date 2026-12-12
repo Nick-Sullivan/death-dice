@@ -110,14 +110,14 @@ resource "aws_cloudwatch_log_group" "all" {
 data "archive_file" "libs" {
   type        = "zip"
   source_dir  = "${var.lambda_folder}/libs"
-  excludes    = ["__pycache__.py"]
+  excludes    = ["**/__pycache__/**"]
   output_path = "${var.lambda_folder}/zip/libs.zip"
 }
 
 data "archive_file" "layer" {
   type        = "zip"
   source_dir  = "${var.lambda_folder}/layer"
-  excludes    = ["__pycache__.py"]
+  excludes    = ["**/__pycache__/**"]
   output_path = "${var.lambda_folder}/zip/layer.zip"
 }
 
@@ -157,8 +157,8 @@ resource "aws_lambda_function" "all" {
     variables = {
       "PROJECT" : var.prefix,
       "GATEWAY_URL" : var.gateway_url,
-      "WEBSOCKET_TABLE_NAME": var.websocket_table_name,
-      "DISCONNECT_TIMEOUT": aws_sqs_queue.websocket_disconnected_queue.delay_seconds,
+      "WEBSOCKET_TABLE_NAME" : var.websocket_table_name,
+      "DISCONNECT_TIMEOUT" : aws_sqs_queue.websocket_disconnected_queue.delay_seconds,
     }
   }
 }
@@ -311,7 +311,7 @@ resource "aws_cloudwatch_log_group" "websocket_disconnected" {
 
 # SQS queue to delay event invocation
 
-resource "aws_cloudwatch_event_target" "websocket_disconnected_queue" { 
+resource "aws_cloudwatch_event_target" "websocket_disconnected_queue" {
   rule      = aws_cloudwatch_event_rule.websocket_disconnected.name
   target_id = "AddToSqs"
   arn       = aws_sqs_queue.websocket_disconnected_queue.arn
@@ -323,7 +323,7 @@ resource "aws_cloudwatch_event_target" "websocket_disconnected_queue" {
 
 resource "aws_sqs_queue" "websocket_disconnected_queue" {
   name                      = "${var.prefix}-WebsocketDisconnection"
-  delay_seconds = 60
+  delay_seconds             = 60
   message_retention_seconds = 6 * 60 * 60
 }
 
@@ -342,13 +342,13 @@ data "aws_iam_policy_document" "websocket_disconnected_queue" {
       aws_sqs_queue.websocket_disconnected_queue.arn,
     ]
     principals {
-      type = "Service"
+      type        = "Service"
       identifiers = ["events.amazonaws.com"]
     }
     condition {
-      test = "ArnEquals"
+      test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values = [aws_cloudwatch_event_rule.websocket_disconnected.arn]
+      values   = [aws_cloudwatch_event_rule.websocket_disconnected.arn]
     }
   }
 }

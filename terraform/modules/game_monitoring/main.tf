@@ -6,17 +6,12 @@
 # - replace the prefix (DeathDice) with ${name}
 # - replace the project name (Death Dice) with ${project}
 # - replace the project name (death-dice) with ${name_lower}
-data "template_file" "dashboard" {
-  template = file("${path.module}/dashboard.json")
-  vars = {
+resource "aws_cloudwatch_dashboard" "dashboard" {
+  dashboard_name = var.name
+  dashboard_body = templatefile("${path.module}/dashboard.json", {
     name_analytics = var.name_analytics
     name           = var.name
     project        = var.project
     name_lower     = var.name_lower
-  }
-}
-
-resource "aws_cloudwatch_dashboard" "dashboard" {
-  dashboard_name = var.name
-  dashboard_body = data.template_file.dashboard.rendered
+  })
 }

@@ -28,7 +28,7 @@ resource "aws_lambda_event_source_mapping" "extract" {
 data "archive_file" "layer" {
   type        = "zip"
   source_dir  = "${var.lambda_folder}/layer"
-  excludes    = ["__pycache__.py"]
+  excludes    = ["**/__pycache__/**"]
   output_path = "${var.lambda_folder}/zip/layer.zip"
 }
 

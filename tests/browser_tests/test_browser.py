@@ -1,6 +1,6 @@
 from time import sleep
 
-from playwright.sync_api import BrowserContext
+from playwright.sync_api import BrowserContext, expect
 
 
 class GameSession:
@@ -106,8 +106,8 @@ class GameSession:
         assert self.toggle_spectate_btn.is_disabled()
 
         self.toggle_spectate_btn.click(trial=True)  # wait for enabled
-        assert self.new_round_btn.is_disabled()
-        assert self.roll_dice_btn.is_disabled()
+        expect(self.new_round_btn).to_be_disabled()
+        expect(self.roll_dice_btn).to_be_disabled()
 
     def stop_spectating(self):
         self.toggle_spectate_btn.click()

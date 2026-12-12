@@ -12,6 +12,7 @@ dev = [
     "opyoid==1.7.0",
     "playwright",
     "pytest",
+    "pytest-base-url>=2.1.0",
     "pytest-playwright",
     "pytest-xdist",
     "python-dateutil",

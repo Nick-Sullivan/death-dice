@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:death_dice/config/app_config.dart';
 import 'package:death_dice/game/game_state.dart';
@@ -24,62 +25,79 @@ class GameConnection {
   GameConnection(
     AppConfig config, {
     ChannelConnector connect = _connectWebSocket,
+    Duration Function(int attempt) reconnectDelay = defaultReconnectDelay,
   }) : gatewayUrl = config.websocketUrl,
-       _connectChannel = connect;
+       _connectChannel = connect,
+       _reconnectDelay = reconnectDelay;
+
+  /// Waits 0.5s, 1s, 2s, ... up to 30s between reconnect attempts, so a lost
+  /// network doesn't turn into a tight reconnect loop.
+  static Duration defaultReconnectDelay(int attempt) =>
+      Duration(milliseconds: min(500 * pow(2, attempt - 1).toInt(), 30000));
 
   final String gatewayUrl;
   final ChannelConnector _connectChannel;
+  final Duration Function(int attempt) _reconnectDelay;
   bool isConnected = false;
   GameCache cache = GameCache();
   Function(GameState)? gameStateCallback;
   Function()? disconnectCallback;
   late Function(String) errorCallback;
   late StreamChannel<dynamic> channel;
-  late Completer<bool> sessionCompleter;
-  late Completer<bool> nicknameCompleter;
-  late Completer<bool> gameCompleter;
+  bool _channelOpen = false;
+  int _failedAttempts = 0;
+  // Start resolved, so a reply nobody is waiting for is simply ignored.
+  Completer<bool> sessionCompleter = Completer<bool>()..complete(false);
+  Completer<bool> nicknameCompleter = Completer<bool>()..complete(false);
+  Completer<bool> gameCompleter = Completer<bool>()..complete(false);
 
   void connect(Function(String) func) {
     debugPrint('connecting');
     errorCallback = func;
     channel = _connectChannel(Uri.parse(gatewayUrl));
-    channel.stream.listen(_onMessage, onDone: _onDone);
+    _channelOpen = true;
+    channel.stream.listen(_onMessage, onError: _onError, onDone: _onDone);
     isConnected = true;
   }
 
   void _onMessage(dynamic message) {
-    Map map = json.decode(message);
-    if (map["message"] == "Internal server error") {
-      errorCallback(map["message"]);
-    }
-    if (map["message"] == "Forbidden") {
-      errorCallback(map["message"]);
+    final Map map = json.decode(message);
+    _failedAttempts = 0; // the connection works, so the next drop starts afresh
+
+    // API Gateway's own errors ("Internal server error", "Forbidden", throttling)
+    // have no action.
+    final actionName = map['action'];
+    if (actionName == null) {
+      errorCallback(map['message']?.toString() ?? 'Unknown server error');
       return;
     }
-
-    var action = GameAction.values.byName(map['action']);
+    final action = GameAction.values.asNameMap()[actionName];
+    if (action == null) {
+      debugPrint('Ignoring unknown action $actionName');
+      return;
+    }
     debugPrint('action: $action');
 
-    if (action == GameAction.setSession) {
-      if (map.containsKey('error')) {
-        sessionCompleter.complete(false);
+    if (map.containsKey('error')) {
+      // Resolve whoever is waiting, so a failed request never hangs.
+      if (action == GameAction.setSession) {
+        _resolve(sessionCompleter, false);
         return;
       }
-    }
-
-    if (map.containsKey('error')) {
+      if (action == GameAction.setNickname) _resolve(nicknameCompleter, false);
+      if (action == GameAction.joinGame) _resolve(gameCompleter, false);
       errorCallback(map['error']);
       return;
     }
 
     if (action == GameAction.getSession) {
       cache.sessionId = map['data'];
-      sessionCompleter.complete(true);
+      _resolve(sessionCompleter, true);
     } else if (action == GameAction.setNickname) {
-      nicknameCompleter.complete(true);
+      _resolve(nicknameCompleter, true);
     } else if (action == GameAction.joinGame) {
       cache.gameId = map['data'];
-      gameCompleter.complete(true);
+      _resolve(gameCompleter, true);
     } else if (action == GameAction.gameState) {
       cache.gameState = GameState.fromJson(map['data']);
       if (gameStateCallback != null) {
@@ -87,23 +105,54 @@ class GameConnection {
       }
     } else if (action == GameAction.destroySession) {
       cache.sessionId = null;
-      sessionCompleter.complete(true);
+      _resolve(sessionCompleter, true);
     }
   }
 
+  void _resolve(Completer<bool> completer, bool value) {
+    if (!completer.isCompleted) completer.complete(value);
+  }
+
+  void _onError(Object error) {
+    // e.g. no network; the stream then closes and _onDone reconnects.
+    debugPrint('websocket error: $error');
+  }
+
   void _onDone() {
+    _channelOpen = false;
     if (!isConnected) {
       if (disconnectCallback != null) {
         disconnectCallback!();
       }
       return;
     }
-    connect(errorCallback);
-    if (cache.sessionId != null) {
-      setSession(cache.sessionId!);
-    }
+    _failedAttempts++;
+    final delay = _reconnectDelay(_failedAttempts);
+    debugPrint('connection closed, reconnecting in $delay');
+    Future<void>.delayed(delay, () {
+      if (!isConnected) return; // closed while we waited
+      connect(errorCallback);
+      if (cache.sessionId != null) {
+        setSession(cache.sessionId!);
+      }
+    });
+  }
 
-    debugPrint('connection closed');
+  /// Sends a message, or drops it while reconnecting (the user can retry).
+  bool _send(String message) {
+    if (!_channelOpen) {
+      debugPrint('not connected, dropping $message');
+      return false;
+    }
+    channel.sink.add(message);
+    return true;
+  }
+
+  /// Sends a request whose reply resolves [completer]; if it can't be sent,
+  /// resolves it false straight away so nobody waits forever.
+  Future<bool> _request(Completer<bool> completer, String message) {
+    if (!_send(message)) _resolve(completer, false);
+    return completer.future;
   }
 
   void listenToGameState(Function(GameState) func) {
@@ -118,7 +167,11 @@ class GameConnection {
     debugPrint("Closing websocket");
     cache = GameCache();
     isConnected = false;
-    channel.sink.close();
+    if (_channelOpen) {
+      channel.sink.close(); // _onDone then reports the disconnect
+    } else {
+      disconnectCallback?.call(); // already down (e.g. mid-reconnect)
+    }
   }
 
   Future<bool> setSession(String desiredSessionId) {
@@ -126,16 +179,14 @@ class GameConnection {
     sessionCompleter = Completer();
     var message =
         "{\"action\": \"setSession\", \"data\": {\"sessionId\": \"$desiredSessionId\"}}";
-    channel.sink.add(message);
-    return sessionCompleter.future;
+    return _request(sessionCompleter, message);
   }
 
   Future<bool> getSession() {
     debugPrint("Getting session");
     sessionCompleter = Completer();
     var message = "{\"action\": \"getSession\"}";
-    channel.sink.add(message);
-    return sessionCompleter.future;
+    return _request(sessionCompleter, message);
   }
 
   Future<bool> createPlayer(String name, String accountId) {
@@ -149,8 +200,7 @@ class GameConnection {
         "accountId": accountId,
       },
     };
-    channel.sink.add(jsonEncode(message));
-    return nicknameCompleter.future;
+    return _request(nicknameCompleter, jsonEncode(message));
   }
 
   Future<bool> createGame() {
@@ -160,8 +210,7 @@ class GameConnection {
       "action": "createGame",
       "data": {"sessionId": cache.sessionId},
     };
-    channel.sink.add(jsonEncode(message));
-    return gameCompleter.future;
+    return _request(gameCompleter, jsonEncode(message));
   }
 
   Future<bool> joinGame(String code) {
@@ -171,8 +220,7 @@ class GameConnection {
       "action": "joinGame",
       "data": {"sessionId": cache.sessionId, "gameId": code},
     };
-    channel.sink.add(jsonEncode(message));
-    return gameCompleter.future;
+    return _request(gameCompleter, jsonEncode(message));
   }
 
   Future<bool> destroySession(String accountId) {
@@ -180,35 +228,34 @@ class GameConnection {
     sessionCompleter = Completer();
     var message =
         "{\"action\": \"destroySession\", \"data\": {\"sessionId\": \"${cache.sessionId}\"}}";
-    channel.sink.add(message);
-    return sessionCompleter.future;
+    return _request(sessionCompleter, message);
   }
 
   void newRound() {
     debugPrint("New round");
     var message =
         "{\"action\": \"newRound\", \"data\": {\"sessionId\": \"${cache.sessionId}\"}}";
-    channel.sink.add(message);
+    _send(message);
   }
 
   void rollDice() {
     debugPrint("Rolling dice");
     var message =
         "{\"action\": \"rollDice\", \"data\": {\"sessionId\": \"${cache.sessionId}\"}}";
-    channel.sink.add(message);
+    _send(message);
   }
 
   void startSpectating() {
     debugPrint("Starting spectating");
     var message =
         "{\"action\": \"startSpectating\", \"data\": {\"sessionId\": \"${cache.sessionId}\"}}";
-    channel.sink.add(message);
+    _send(message);
   }
 
   void stopSpectating() {
     debugPrint("Stopping spectating");
     var message =
         "{\"action\": \"stopSpectating\", \"data\": {\"sessionId\": \"${cache.sessionId}\"}}";
-    channel.sink.add(message);
+    _send(message);
   }
 }

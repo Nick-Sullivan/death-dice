@@ -142,6 +142,9 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             }
             if (value == 2) {
+              // Log out: drop the connection too, or the next login opens a
+              // second one while this one keeps reconnecting.
+              websocket.close();
               database.delete(usernameKey);
               database.delete(passwordKey);
               database.delete(accountIdKey);
@@ -269,6 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void onGameState(GameState gamestate) {
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (context) => const GameScreen()),
@@ -277,6 +281,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void onError(String error) {
     debugPrint(error);
+    // The connection keeps this callback after we've moved to the game screen.
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
     // websocket.close();
     setState(() => isLoading = false);

@@ -40,11 +40,20 @@ void main() {
   late FakeServer server;
   late GameConnection game;
   late List<String> errors;
+  late List<int> reconnectAttempts;
 
   setUp(() {
     server = FakeServer();
     errors = [];
-    game = GameConnection(config, connect: server.connect)..connect(errors.add);
+    reconnectAttempts = [];
+    game = GameConnection(
+      config,
+      connect: server.connect,
+      reconnectDelay: (attempt) {
+        reconnectAttempts.add(attempt);
+        return Duration.zero;
+      },
+    )..connect(errors.add);
   });
 
   Future<void> settle() => pumpEventQueue();
@@ -208,5 +217,143 @@ void main() {
         expect(game.cache.sessionId, isNull);
       },
     );
+  });
+
+  group('reliability', () {
+    test('an API Gateway error (no action) is reported, not thrown', () async {
+      server.send({
+        'message': 'Internal server error',
+        'connectionId': 'abc',
+        'requestId': 'def',
+      });
+      await settle();
+
+      expect(errors, ['Internal server error']);
+    });
+
+    test('an unknown action is ignored', () async {
+      server.send({'action': 'somethingNewerThanThisApp', 'data': 1});
+      await settle();
+
+      expect(errors, isEmpty);
+    });
+
+    test('a reply nobody asked for does not crash', () async {
+      server.send({'action': 'getSession', 'data': 'session-9'});
+      server.send({'action': 'setNickname', 'data': {}});
+      server.send({'action': 'joinGame', 'data': 'ABCD'});
+      await settle();
+
+      expect(game.cache.sessionId, 'session-9');
+      expect(game.cache.gameId, 'ABCD');
+    });
+
+    test('a failed join resolves false instead of hanging', () async {
+      final joined = game.joinGame('NOPE');
+      await settle();
+
+      server.send({'action': 'joinGame', 'error': 'Unable to join game: NOPE'});
+
+      expect(await joined, isFalse);
+      expect(errors, ['Unable to join game: NOPE']);
+    });
+
+    test('a failed nickname resolves false instead of hanging', () async {
+      final named = game.createPlayer('x', 'account-1');
+      await settle();
+
+      server.send({'action': 'setNickname', 'error': 'Invalid nickname'});
+
+      expect(await named, isFalse);
+    });
+
+    test('a connection error is handled, then it reconnects', () async {
+      server.connections.last.foreign.sink.addError(Exception('no network'));
+      await server.hangUp();
+      await settle();
+
+      expect(server.connections, hasLength(2));
+    });
+
+    test(
+      'repeated failures back off, and a message resets the backoff',
+      () async {
+        await server.hangUp();
+        await settle();
+        await server.hangUp();
+        await settle();
+        expect(reconnectAttempts, [1, 2]);
+
+        server.send({'action': 'getSession', 'data': 'session-1'});
+        await settle();
+        await server.hangUp();
+        await settle();
+
+        expect(reconnectAttempts, [1, 2, 1]);
+      },
+    );
+
+    test('close() during a reconnect wait stops the reconnect', () async {
+      final slow = FakeServer();
+      final slowGame = GameConnection(
+        config,
+        connect: slow.connect,
+        reconnectDelay: (_) => const Duration(milliseconds: 50),
+      )..connect((_) {});
+
+      await slow.hangUp();
+      await settle();
+      slowGame.close();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(slow.connections, hasLength(1));
+    });
+
+    test(
+      'a request while reconnecting resolves false instead of hanging',
+      () async {
+        final slow = FakeServer();
+        final slowGame = GameConnection(
+          config,
+          connect: slow.connect,
+          reconnectDelay: (_) => const Duration(minutes: 1),
+        )..connect((_) {});
+        await slow.hangUp();
+        await settle();
+
+        expect(await slowGame.destroySession('account-1'), isFalse);
+        expect(await slowGame.joinGame('ABCD'), isFalse);
+        slowGame.close(); // cancels the pending reconnect
+      },
+    );
+
+    test('close() while reconnecting still reports the disconnect', () async {
+      final slow = FakeServer();
+      final slowGame = GameConnection(
+        config,
+        connect: slow.connect,
+        reconnectDelay: (_) => const Duration(minutes: 1),
+      )..connect((_) {});
+      var disconnected = false;
+      slowGame.listenToDisconnect(() => disconnected = true);
+      await slow.hangUp();
+      await settle();
+
+      slowGame.close();
+
+      expect(disconnected, isTrue);
+    });
+
+    test('the default backoff doubles from half a second up to 30s', () {
+      expect([1, 2, 3, 4, 6, 7, 10].map(GameConnection.defaultReconnectDelay), [
+        const Duration(milliseconds: 500),
+        const Duration(seconds: 1),
+        const Duration(seconds: 2),
+        const Duration(seconds: 4),
+        const Duration(seconds: 16),
+        const Duration(seconds: 30),
+        const Duration(seconds: 30),
+      ]);
+    });
   });
 }

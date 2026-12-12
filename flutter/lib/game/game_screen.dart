@@ -199,9 +199,12 @@ class _GameScreenState extends State<GameScreen> {
         .where((s) => s.id == playerId)
         .isNotEmpty;
     if (!isSpectator) {
-      var player = gamestate.players.firstWhere((p) => p.id == playerId);
-      isTurnComplete = player.isTurnFinished;
+      // Missing if we've just been removed from the game (e.g. timed out):
+      // treat the turn as over rather than crash.
+      final player = gamestate.players.where((p) => p.id == playerId);
+      isTurnComplete = player.isEmpty || player.first.isTurnFinished;
     }
+    if (!mounted) return; // a late update after leaving the game
     setState(() => isLoading = false);
   }
 
@@ -211,6 +214,7 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void onDisconnected() {
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (context) => const HomeScreen()),

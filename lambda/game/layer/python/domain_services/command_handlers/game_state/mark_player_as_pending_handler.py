@@ -15,7 +15,10 @@ class MarkPlayerAsPendingHandler:
 
         game = self.game_store.get(command.game_id)
 
-        player = next(p for p in game.players if p.id == command.session_id)
+        player = next((p for p in game.players if p.id == command.session_id), None)
+        if player is None:  # spectators have no connection status to show
+            return
+
         player.connection_status = ConnectionStatus.PENDING_TIMEOUT
 
         self.game_store.set(game, command.transaction)

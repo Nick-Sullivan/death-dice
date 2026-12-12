@@ -25,5 +25,8 @@ class ClientNotifier(IClientNotifier):
         try:
             self.websocket.post_to_connection(ConnectionId=connection_id, Data=json.dumps(data))
         except ClientError as e:
-            if e.response['Error']['Code'] == 'GoneException':
+            code = e.response['Error']['Code']
+            if code == 'GoneException':
                 return
+            # The game state is already saved, so keep notifying the other players
+            print(f'Failed to notify connection {connection_id}: {code}')

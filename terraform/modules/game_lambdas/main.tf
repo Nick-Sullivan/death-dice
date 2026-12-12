@@ -159,6 +159,7 @@ resource "aws_lambda_function" "all" {
       "GATEWAY_URL" : var.gateway_url,
       "WEBSOCKET_TABLE_NAME" : var.websocket_table_name,
       "DISCONNECT_TIMEOUT" : aws_sqs_queue.websocket_disconnected_queue.delay_seconds,
+      "RIGGED_DICE_ENABLED" : tostring(var.rigged_dice_enabled),
     }
   }
 }

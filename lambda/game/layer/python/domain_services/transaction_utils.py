@@ -1,3 +1,6 @@
+import random
+import time
+
 from botocore.exceptions import ClientError
 
 
@@ -20,5 +23,9 @@ def concurrency_retry(func, max_attempts=30):
 
                 if attempts == max_attempts:
                     raise e
+
+                # Jittered backoff so competing writers don't collide again straight away.
+                # Capped at 50ms per wait (at most ~1.5s total) to stay well inside the Lambda timeout.
+                time.sleep(random.uniform(0, min(0.01 * attempts, 0.05)))
 
     return inner

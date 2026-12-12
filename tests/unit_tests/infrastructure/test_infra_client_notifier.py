@@ -27,3 +27,13 @@ class TestClientNotifier:
 
     def fake_client_error_gone(self, *args, **kwargs):
         raise ClientError(error_response={'Error': {'Code': 'GoneException'}}, operation_name='')
+
+    def test_send_notification_other_error_is_logged_and_continues(self, obj, websocket, capsys):
+        def fail_first(ConnectionId, Data):
+            if ConnectionId == 'bad':
+                raise ClientError(error_response={'Error': {'Code': 'ForbiddenException'}}, operation_name='')
+
+        websocket.post_to_connection = MagicMock(side_effect=fail_first)
+        obj.send_notification(['bad', 'good'], {'data': 'hi'})
+        assert websocket.post_to_connection.call_count == 2
+        assert 'ForbiddenException' in capsys.readouterr().out

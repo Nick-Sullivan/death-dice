@@ -25,7 +25,8 @@ class LeaveGameHandler:
             game.spectators = [s for s in game.spectators if s.id != command.session_id]
         else:
             game.players = [p for p in game.players if p.id != command.session_id]
-            if self._is_round_finished(game):
+            # Only finish a round that's in progress; re-finishing would count wins twice
+            if not game.round_finished and self._is_round_finished(game):
                 game = self.mediator.send(FinishRoundCommand(game))
 
         self.game_store.set(game, command.transaction)

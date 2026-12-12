@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from domain_models import ConnectionStatus, GameAction, Player, RollResultNote, SessionAction
-from domain_models.commands import JoinGameCommand, NotifyConnectionsCommand, NotifyGameStateCommand
+from domain_models.commands import JoinGameCommand, LeaveGameCommand, NotifyConnectionsCommand, NotifyGameStateCommand
 from domain_services.interfaces import GameNotFoundException, IGameStore, ISessionStore, ITransactionWriter
 from domain_services.transaction_utils import concurrency_retry
 
@@ -34,6 +34,14 @@ class JoinGameHandler:
             )
             return
 
+        already_in_game = any(p.id == session.id for p in game.players + game.spectators)
+        if already_in_game:
+            self.mediator.send(NotifyConnectionsCommand([session.connection_id], action='joinGame', data=game.id))
+            self.mediator.send(NotifyGameStateCommand(game))
+            return game
+
+        previous_game_id = session.game_id if session.game_id != game.id else None
+
         game.modified_action = GameAction.JOIN_GAME
         game.modified_by = session.id
 
@@ -54,6 +62,8 @@ class JoinGameHandler:
         )
 
         with self.transaction_writer.create() as transaction:
+            if previous_game_id:
+                self.mediator.send(LeaveGameCommand(session.id, previous_game_id, transaction))
             self.game_store.set(game, transaction)
             self.session_store.set(session, transaction)
 

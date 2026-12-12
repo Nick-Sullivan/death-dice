@@ -26,6 +26,7 @@ module "game_lambdas" {
   prefix                  = var.prefix
   gateway_url             = module.game_api_gateway_shell.gateway_url
   websocket_execution_arn = module.game_api_gateway_shell.websocket_arn
+  rigged_dice_enabled     = var.rigged_dice_enabled
   table_arn               = module.game_database.table_arn
   websocket_table_arn     = module.game_database.websocket_table_arn
   websocket_table_name    = module.game_database.websocket_table_name

@@ -71,4 +71,6 @@ resource "aws_s3_object" "generated_files" {
   content      = each.value
   content_type = "text/javascript"
   etag         = md5(each.value)
+  # Config changes whenever an environment is rebuilt, so browsers must revalidate it
+  cache_control = "no-cache"
 }

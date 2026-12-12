@@ -30,9 +30,9 @@ class RollDiceHandler:
 
         game = self.game_store.get(session.game_id)
 
-        player = next(p for p in game.players if p.id == session.id)
+        player = next((p for p in game.players if p.id == session.id), None)
 
-        if player.finished:
+        if player is None or player.finished:  # spectators can't roll
             return game
 
         game.modified_action = GameAction.ROLL_DICE
@@ -41,9 +41,7 @@ class RollDiceHandler:
         new_roll = self.mediator.send(DecideDiceValuesCommand(player.rolls, player.win_counter, player.nickname))
         player.rolls.append(new_roll)
 
-        roll_result = self.mediator.send(
-            CalculateIndividualResultCommand(player.rolls, player.nickname == game.mr_eleven)
-        )
+        roll_result = self.mediator.send(CalculateIndividualResultCommand(player.rolls, player.id == game.mr_eleven))
 
         player.finished = roll_result.turn_finished
         player.outcome = roll_result.note

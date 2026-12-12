@@ -38,3 +38,9 @@ variable "websocket_execution_arn" {
   description = "Execution ARN of the websocket API, for posting to connections"
   type        = string
 }
+
+variable "rigged_dice_enabled" {
+  description = "Let test nicknames (DUAL, POOL, ...) force dice values. Stage only, for browser tests"
+  type        = bool
+  default     = false
+}

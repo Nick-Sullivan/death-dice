@@ -55,6 +55,22 @@ module "s3_bucket" {
   }
 }
 
+# The dice page on 100percentofthetimehotspaghetti.com (bucket and CloudFront owned by the
+# website-hot-spaghetti project). Production deploys the dice files there so the page always
+# matches this website and points at this environment's websocket.
+
+module "hot_spaghetti_dice_page" {
+  source                     = "./../../modules/website_files"
+  bucket_name                = "100percentofthetimehotspaghetti.com"
+  cloudfront_distribution_id = "E24P17EKDFHVYD"
+  source_folder              = "${path.root}/../../../website"
+  renames                    = { "index.html" = "dice.html" }
+  exclude                    = [".gitignore"]
+  generated_files = {
+    "js/terraform.js" = local.website_config
+  }
+}
+
 # Users interact with an API URL
 
 module "game" {
@@ -63,6 +79,7 @@ module "game" {
   prefix_lower             = local.prefix_lower
   aws_account_id           = local.aws_account_id
   s3_database_history_name = local.permanent_output.s3_database_history_name
+  rigged_dice_enabled      = false
 }
 
 # When the game history is uploaded to S3, start SQL queries

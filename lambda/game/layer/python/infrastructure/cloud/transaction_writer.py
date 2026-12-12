@@ -4,7 +4,7 @@ from domain_services.interfaces import ITransaction, ITransactionWriter
 
 
 class Transaction(ITransaction):
-    MAX_ITEMS = 25
+    MAX_ITEMS = 100  # DynamoDB TransactWriteItems limit
 
     def __init__(self, client):
         self.client = client
@@ -28,7 +28,7 @@ class Transaction(ITransaction):
             func()
 
     def write(self, item):
-        assert len(item) < self.MAX_ITEMS, 'Too many writes for a transaction'
+        assert len(self.items) < self.MAX_ITEMS, 'Too many writes for a transaction'
         self.items.append(item)
 
     def then(self, func):

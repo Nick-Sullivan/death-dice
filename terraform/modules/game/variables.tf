@@ -17,3 +17,9 @@ variable "s3_database_history_name" {
   description = "Name of the S3 bucket to store database history"
   type        = string
 }
+
+variable "rigged_dice_enabled" {
+  description = "Let test nicknames (DUAL, POOL, ...) force dice values. Stage only, for browser tests"
+  type        = bool
+  default     = false
+}

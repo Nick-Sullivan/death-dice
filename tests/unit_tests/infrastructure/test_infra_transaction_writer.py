@@ -22,3 +22,14 @@ class TestDatabaseWriter:
             transaction.write('apple')
             assert not writer.client.transact_write_items.called
         assert writer.client.transact_write_items.called
+
+    def test_write_allows_up_to_the_dynamodb_limit(self, writer):
+        with writer.create() as transaction:
+            for _ in range(100):
+                transaction.write({'Put': {}})
+
+    def test_write_rejects_more_than_the_dynamodb_limit(self, writer):
+        with pytest.raises(AssertionError):
+            with writer.create() as transaction:
+                for _ in range(101):
+                    transaction.write({'Put': {}})

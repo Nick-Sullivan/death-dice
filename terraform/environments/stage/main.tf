@@ -63,6 +63,7 @@ module "game" {
   prefix_lower             = local.prefix_lower
   aws_account_id           = local.aws_account_id
   s3_database_history_name = local.permanent_output.s3_database_history_name
+  rigged_dice_enabled      = true
 }
 
 # When the game history is uploaded to S3, start SQL queries

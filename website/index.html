@@ -2,6 +2,15 @@
 <html lang="en-US">
 
 <head>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-45W0Z97JYJ"></script>
+    <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-45W0Z97JYJ');
+    </script>
+
     <!-- Meta tags -->
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -25,7 +34,7 @@
                 <div class="div-padded"></div>
                 <div class="input-group-prepend">
                     <span class="input-group-text">You can call me...</span>
-                    <input class="form-control form-control-lg px-4 mx-1" id="textSetNickname" autofocus="autofocus" placeholder="Roib" value="Nick">
+                    <input class="form-control form-control-lg px-4 mx-1" id="textSetNickname" autofocus="autofocus" placeholder="Roib">
                 </div>
                 <div class="div-padded"></div>
                 <button class="btn btn-primary btn-lg btn-block" id="btnSetNickname" type="button" disabled="false" onclick="setNickname()">Let's drink</button>

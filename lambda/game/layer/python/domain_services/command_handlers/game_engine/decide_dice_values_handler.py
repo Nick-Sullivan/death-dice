@@ -1,3 +1,4 @@
+import os
 from typing import List
 
 from domain_models import D4, D6, D8, D10, D12, D20, D10Percentile, Roll
@@ -23,6 +24,11 @@ SPECIAL_NAMES = {
 }
 
 
+def _rigged_dice_enabled() -> bool:
+    """Rigged dice let automated tests force outcomes; never on in production"""
+    return os.environ.get('RIGGED_DICE_ENABLED') == 'true'
+
+
 class DecideDiceValuesHandler:
     def handle(self, command: DecideDiceValuesCommand) -> Roll:
 
@@ -31,7 +37,7 @@ class DecideDiceValuesHandler:
         if self._should_roll_death_dice(command.win_counter, command.prev_rolls):
             roll.dice.append(self._roll_death_dice(command.win_counter))
 
-        if command.player_name in SPECIAL_NAMES:
+        if command.player_name in SPECIAL_NAMES and _rigged_dice_enabled():
             self._set_values_for_special_players(command.prev_rolls + [roll], command.player_name)
 
         return roll

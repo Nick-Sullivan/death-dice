@@ -22,3 +22,8 @@ output "gateway_url" {
   description = "URL for invoking API Gateway."
   value       = module.game_api_gateway_shell.gateway_url
 }
+
+output "function_names" {
+  description = "Names of all lambda functions in the game module"
+  value       = concat(module.game_lambdas.function_names, module.game_history.function_names)
+}

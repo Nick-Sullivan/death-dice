@@ -97,8 +97,8 @@ data "aws_iam_policy_document" "query_athena" {
       aws_athena_workgroup.athena.arn,
       var.s3_arn,
       "${var.s3_arn}/*",
-      "arn:aws:glue:ap-southeast-2:${var.aws_account_id}:catalog",
-      "arn:aws:glue:ap-southeast-2:${var.aws_account_id}:database/${aws_athena_database.athena.id}",
+      "arn:aws:glue:${data.aws_region.current.region}:${var.aws_account_id}:catalog",
+      "arn:aws:glue:${data.aws_region.current.region}:${var.aws_account_id}:database/${aws_athena_database.athena.id}",
       aws_glue_catalog_table.connection.arn,
       aws_glue_catalog_table.game.arn,
     ]
@@ -138,3 +138,5 @@ resource "aws_cloudwatch_log_group" "start_query" {
   name              = "/aws/lambda/${local.lambda_name}"
   retention_in_days = 90
 }
+
+data "aws_region" "current" {}

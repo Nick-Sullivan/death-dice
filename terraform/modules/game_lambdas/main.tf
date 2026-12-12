@@ -201,7 +201,7 @@ data "aws_iam_policy_document" "api_connections" {
       "execute-api:ManageConnections",
     ]
     effect    = "Allow"
-    resources = ["*"]
+    resources = ["${var.websocket_execution_arn}/*"]
   }
 }
 
@@ -212,7 +212,7 @@ data "aws_iam_policy_document" "put_event" {
     ]
     effect = "Allow"
     resources = [
-      "arn:aws:events:ap-southeast-2:${var.aws_account_id}:event-bus/default",
+      "arn:aws:events:${data.aws_region.current.region}:${var.aws_account_id}:event-bus/default",
     ]
   }
 }
@@ -364,3 +364,5 @@ resource "aws_lambda_event_source_mapping" "check_session_timeout" {
   function_name    = aws_lambda_function.all["CheckSessionTimeout"].function_name # resource ref so the function is created first
   batch_size       = 1
 }
+
+data "aws_region" "current" {}

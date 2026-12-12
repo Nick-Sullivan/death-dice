@@ -22,7 +22,7 @@ provider "aws" {
 
 locals {
   admin_email    = "nick.dave.sullivan@gmail.com"
-  aws_account_id = "314077822992"
+  aws_account_id = data.aws_caller_identity.current.account_id
 
   prefix            = "DeathDice"
   prefix_lower      = "death-dice"
@@ -93,4 +93,7 @@ module "notifications" {
   prefix                 = local.prefix
   admin_email            = local.admin_email
   game_created_rule_name = module.game.game_created_rule_name
+  lambda_function_names  = concat(module.game.function_names, module.analytics.function_names)
 }
+
+data "aws_caller_identity" "current" {}

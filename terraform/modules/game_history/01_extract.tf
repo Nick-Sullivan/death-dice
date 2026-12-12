@@ -133,8 +133,9 @@ resource "aws_cloudwatch_log_group" "extract" {
 # SQS queue holds all the data until we want to transform. If transformation fails, messages will go to the dead letter queue.
 
 resource "aws_sqs_queue" "extract" {
-  name                      = local.extract_name
-  message_retention_seconds = 14 * 24 * 60 * 60
+  name                       = local.extract_name
+  visibility_timeout_seconds = 180 # 6x the Transform timeout, so messages don't reappear mid-run
+  message_retention_seconds  = 14 * 24 * 60 * 60
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.extract_dead_letter.arn
     maxReceiveCount     = 3

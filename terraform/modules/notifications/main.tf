@@ -2,8 +2,10 @@
 
 # Events that admin wants to be notified about
 
-resource "aws_cloudwatch_metric_alarm" "transform" {
-  alarm_name          = var.prefix
+resource "aws_cloudwatch_metric_alarm" "lambda_errors" {
+  # One alarm per function, so stage and production don't alert on each other's errors
+  for_each            = toset(var.lambda_function_names)
+  alarm_name          = "${each.value}-Errors"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = "1"
   metric_name         = "Errors"
@@ -13,6 +15,9 @@ resource "aws_cloudwatch_metric_alarm" "transform" {
   alarm_description   = "Monitors lambda failures"
   namespace           = "AWS/Lambda"
   alarm_actions       = [aws_sns_topic.admin_email.arn]
+  dimensions = {
+    FunctionName = each.value
+  }
 }
 
 resource "aws_cloudwatch_event_target" "game_created" {
@@ -61,5 +66,5 @@ data "aws_iam_policy_document" "admin_email" {
 resource "aws_sns_topic_subscription" "admin_email" {
   topic_arn = aws_sns_topic.admin_email.arn
   protocol  = "email"
-  endpoint  = "nick.dave.sullivan@gmail.com"
+  endpoint  = var.admin_email
 }

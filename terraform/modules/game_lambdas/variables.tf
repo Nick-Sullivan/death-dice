@@ -33,3 +33,8 @@ variable "aws_account_id" {
   description = "AWS account ID"
   type        = string
 }
+
+variable "websocket_execution_arn" {
+  description = "Execution ARN of the websocket API, for posting to connections"
+  type        = string
+}

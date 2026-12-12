@@ -17,3 +17,8 @@ output "transform_finished_rule_name" {
   description = "Name of the rule that fires when transformation has finished"
   value       = aws_cloudwatch_event_rule.transform_finished.name
 }
+
+output "function_names" {
+  description = "Names of the history lambda functions"
+  value       = [aws_lambda_function.extract.function_name, aws_lambda_function.transform.function_name]
+}

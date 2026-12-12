@@ -54,7 +54,7 @@ resource "aws_lambda_function" "transform" {
   source_code_hash               = data.archive_file.transform.output_base64sha256
   layers = [
     aws_lambda_layer_version.layer.arn,
-    "arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python39:2"
+    "arn:aws:lambda:${data.aws_region.current.region}:336392948345:layer:AWSSDKPandas-Python312:32" # AWS SDK for pandas 3.18.0
   ]
   depends_on = [aws_cloudwatch_log_group.transform, aws_iam_role_policy.transform]
   environment {
@@ -119,7 +119,7 @@ data "aws_iam_policy_document" "put_event" {
     ]
     effect = "Allow"
     resources = [
-      "arn:aws:events:ap-southeast-2:${var.aws_account_id}:event-bus/default",
+      "arn:aws:events:${data.aws_region.current.region}:${var.aws_account_id}:event-bus/default",
     ]
   }
 }
@@ -188,3 +188,5 @@ resource "aws_cloudwatch_log_group" "transform_finished" {
   name              = "/aws/events/${aws_cloudwatch_event_rule.transform_finished.name}"
   retention_in_days = 90
 }
+
+data "aws_region" "current" {}

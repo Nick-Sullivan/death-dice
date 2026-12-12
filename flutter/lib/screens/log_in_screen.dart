@@ -1,14 +1,12 @@
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
-import 'package:death_dice/data_access/cognito_interactor.dart';
-import 'package:death_dice/data_access/database_interactor.dart';
-import 'package:death_dice/model/constants.dart';
+import 'package:death_dice/account/cognito_client.dart';
+import 'package:death_dice/app/services_scope.dart';
 import 'package:death_dice/screens/forgot_password_screen.dart';
 import 'package:death_dice/screens/home_screen.dart';
 import 'package:death_dice/screens/sign_up_screen.dart';
+import 'package:death_dice/storage/keys.dart';
+import 'package:death_dice/storage/local_store.dart';
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
-
-final getIt = GetIt.instance;
 
 class LoginLoadingScreen extends StatefulWidget {
   const LoginLoadingScreen({super.key});
@@ -18,18 +16,17 @@ class LoginLoadingScreen extends StatefulWidget {
 }
 
 class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
-  final CognitoInteractor cognito = getIt<CognitoInteractor>();
-  final DatabaseInteractor database = getIt<DatabaseInteractor>();
+  late final CognitoClient cognito = ServicesScope.of(context).cognito;
+  late final LocalStore database = ServicesScope.of(context).store;
 
   @override
   void initState() {
-    init();
     super.initState();
+    // Route after the first frame, so navigation never happens mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) => init());
   }
 
   Future init() async {
-    await cognito.init();
-    await database.init();
     var screen = await isLoggedIn() ? const HomeScreen() : const LogInScreen();
     if (!mounted) return;
     Navigator.pushReplacement(
@@ -86,8 +83,8 @@ class LogInScreen extends StatefulWidget {
 }
 
 class _LogInScreenState extends State<LogInScreen> {
-  final CognitoInteractor cognito = getIt<CognitoInteractor>();
-  final DatabaseInteractor database = getIt<DatabaseInteractor>();
+  late final CognitoClient cognito = ServicesScope.of(context).cognito;
+  late final LocalStore database = ServicesScope.of(context).store;
   final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   late final TextEditingController emailController;
   late final TextEditingController passwordController;
@@ -104,7 +101,6 @@ class _LogInScreenState extends State<LogInScreen> {
   void initState() {
     emailController = TextEditingController(text: widget.initialEmail ?? "");
     passwordController = TextEditingController();
-    database.init();
     super.initState();
   }
 

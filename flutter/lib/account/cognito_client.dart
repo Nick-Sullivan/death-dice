@@ -1,27 +1,21 @@
 import 'dart:collection';
 
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
+import 'package:death_dice/analytics/analytics_client.dart';
+import 'package:death_dice/config/app_config.dart';
 import 'package:death_dice/model/account.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-class CognitoInteractor {
-  bool isInitialised = false;
-  late final CognitoUserPool userPool;
+/// Accounts and logins, through the Cognito user pool.
+class CognitoClient implements IdTokenSource {
+  CognitoClient(AppConfig config)
+    : userPool = CognitoUserPool(
+        config.cognitoUserPool,
+        config.cognitoClientId,
+      );
+
+  final CognitoUserPool userPool;
   HashMap userCache = HashMap<String, CognitoUser>();
   HashMap sessionCache = HashMap<String, CognitoUserSession>();
-
-  CognitoInteractor();
-
-  Future init() async {
-    if (isInitialised) {
-      return;
-    }
-    await dotenv.load(fileName: ".env");
-    var poolId = dotenv.env['COGNITO_USER_POOL']!;
-    var clientId = dotenv.env['COGNITO_CLIENT_ID']!;
-    userPool = CognitoUserPool(poolId, clientId);
-    isInitialised = true;
-  }
 
   CognitoUser getUser(String username) {
     if (!userCache.containsKey(username)) {
@@ -107,6 +101,7 @@ class CognitoInteractor {
     return cognitoUser.getUserAttributes();
   }
 
+  @override
   Future<String> getIdToken(String username) async {
     final session = getSession(username);
     return session.idToken.getJwtToken()!;

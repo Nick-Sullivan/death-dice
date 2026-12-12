@@ -1,14 +1,14 @@
-import 'package:death_dice/model/exceptions.dart';
+import 'package:death_dice/storage/exceptions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class DatabaseInteractor {
-  static late SharedPreferences prefs;
+/// What the app keeps on the device between launches (keys in `keys.dart`).
+class LocalStore {
+  LocalStore(this.prefs);
 
-  DatabaseInteractor();
+  final SharedPreferences prefs;
 
-  Future init() async {
-    prefs = await SharedPreferences.getInstance();
-  }
+  static Future<LocalStore> open() async =>
+      LocalStore(await SharedPreferences.getInstance());
 
   Future write(String key, String value) {
     return prefs.setString(key, value);

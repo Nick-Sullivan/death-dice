@@ -1,10 +1,8 @@
-import 'package:death_dice/data_access/cognito_interactor.dart';
+import 'package:death_dice/account/cognito_client.dart';
+import 'package:death_dice/app/services_scope.dart';
 import 'package:death_dice/screens/log_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
-import 'package:get_it/get_it.dart';
-
-final getIt = GetIt.instance;
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -16,7 +14,7 @@ class SignUpScreen extends StatefulWidget {
 class _SignUpScreenState extends State<SignUpScreen> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
-  final CognitoInteractor cognito = getIt<CognitoInteractor>();
+  late final CognitoClient cognito = ServicesScope.of(context).cognito;
   final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   bool isLoading = false;
 
@@ -164,7 +162,7 @@ class SignUpConfirmationScreen extends StatefulWidget {
 }
 
 class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
-  final CognitoInteractor cognito = getIt<CognitoInteractor>();
+  late final CognitoClient cognito = ServicesScope.of(context).cognito;
   final codeController = TextEditingController();
   final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   bool isLoading = false;

@@ -1,19 +1,31 @@
-import 'package:death_dice/data_access/analytics_interactor.dart';
-import 'package:death_dice/data_access/cognito_interactor.dart';
-import 'package:death_dice/data_access/database_interactor.dart';
+import 'package:death_dice/account/cognito_client.dart';
+import 'package:death_dice/analytics/analytics_client.dart';
+import 'package:death_dice/app/services_scope.dart';
+import 'package:death_dice/config/app_config.dart';
 import 'package:death_dice/data_access/websocket_interactor.dart';
 import 'package:death_dice/screens/log_in_screen.dart';
+import 'package:death_dice/storage/local_store.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+import 'package:http/http.dart' as http;
 
 final getIt = GetIt.instance;
 
-void main() {
-  getIt.registerSingleton<DatabaseInteractor>(DatabaseInteractor());
-  getIt.registerSingleton<CognitoInteractor>(CognitoInteractor());
-  getIt.registerSingleton<AnalyticsInteractor>(AnalyticsInteractor());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final config = await AppConfig.load();
+  final store = await LocalStore.open();
+  final cognito = CognitoClient(config);
+  final analytics = AnalyticsClient(config, cognito, http.Client());
   getIt.registerSingleton<WebsocketInteractor>(WebsocketInteractor());
-  runApp(const MyApp());
+  runApp(
+    ServicesScope(
+      store: store,
+      cognito: cognito,
+      analytics: analytics,
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {

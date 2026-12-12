@@ -1,9 +1,9 @@
-import 'package:death_dice/data_access/analytics_interactor.dart';
-import 'package:death_dice/data_access/database_interactor.dart';
-import 'package:death_dice/data_access/websocket_interactor.dart';
 import "dart:math";
-import 'package:death_dice/model/constants.dart';
+import 'package:death_dice/app/services_scope.dart';
+import 'package:death_dice/data_access/websocket_interactor.dart';
 import 'package:death_dice/model/game_state.dart';
+import 'package:death_dice/storage/keys.dart';
+import 'package:death_dice/storage/local_store.dart';
 import 'package:death_dice/screens/account_screen.dart';
 import 'package:death_dice/screens/game_screen.dart';
 import 'package:death_dice/screens/log_in_screen.dart';
@@ -23,9 +23,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final DatabaseInteractor database = getIt<DatabaseInteractor>();
+  late final LocalStore database = ServicesScope.of(context).store;
   final WebsocketInteractor websocket = getIt<WebsocketInteractor>();
-  final AnalyticsInteractor analytics = getIt<AnalyticsInteractor>();
   final AssetImage background = const AssetImage(
     "assets/images/can-in-forest.jpg",
   );
@@ -48,12 +47,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     nameController = TextEditingController(text: createRandomName());
     gameCodeController = TextEditingController();
-    database
-        .init()
+    Future.value()
         .then((_) => initVariablesFromDatabase())
         .then((_) => websocket.init())
         .then((_) => connect())
-        .then((_) => analytics.init())
         .then((_) => isLoading = false)
         .then((_) => setState(() {}));
     super.initState();

@@ -1,0 +1,40 @@
+import 'dart:convert';
+
+import 'package:death_dice/analytics/statistics.dart';
+import 'package:death_dice/config/app_config.dart';
+import 'package:http/http.dart' as http;
+
+/// Supplies the Cognito ID token the analytics API expects (CognitoClient in
+/// the app, a fake in tests).
+abstract interface class IdTokenSource {
+  Future<String> getIdToken(String username);
+}
+
+/// The analytics API: each account's lifetime stats.
+class AnalyticsClient {
+  AnalyticsClient(AppConfig config, this.tokens, this.httpClient)
+    : url = config.analyticsUrl;
+
+  final String url;
+  final IdTokenSource tokens;
+  final http.Client httpClient;
+
+  Future<Statistics> getStatistics(String username, String accountId) async {
+    final token = await tokens.getIdToken(username);
+
+    final response = await httpClient.post(
+      Uri.parse('$url/statistics'),
+      headers: <String, String>{
+        'Content-Type': 'application/json; charset=UTF-8',
+        'Authorization': token,
+      },
+      body: jsonEncode(<String, String>{'account_id': accountId}),
+    );
+
+    if (response.statusCode == 200) {
+      return Statistics.fromJson(jsonDecode(response.body));
+    } else {
+      throw Exception('uh oh');
+    }
+  }
+}

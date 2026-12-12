@@ -1,10 +1,7 @@
-import 'package:death_dice/data_access/analytics_interactor.dart';
-import 'package:death_dice/data_access/cognito_interactor.dart';
-import 'package:death_dice/model/http_responses.dart';
+import 'package:death_dice/analytics/analytics_client.dart';
+import 'package:death_dice/analytics/statistics.dart';
+import 'package:death_dice/app/services_scope.dart';
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
-
-final getIt = GetIt.instance;
 
 class AccountScreen extends StatefulWidget {
   final String accountId;
@@ -21,8 +18,7 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  final CognitoInteractor cognito = getIt<CognitoInteractor>();
-  final AnalyticsInteractor analytics = getIt<AnalyticsInteractor>();
+  late final AnalyticsClient analytics = ServicesScope.of(context).analytics;
   final AssetImage background = const AssetImage(
     "assets/images/desert-tins.jpg",
   );
@@ -35,7 +31,7 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   void initState() {
     isLoading = true;
-    analytics.init().then((_) => getStatistics()).then((value) {
+    getStatistics().then((value) {
       statistics = value;
       setState(() => isLoading = false);
     });

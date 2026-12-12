@@ -1,10 +1,8 @@
-import 'package:death_dice/data_access/cognito_interactor.dart';
+import 'package:death_dice/account/cognito_client.dart';
+import 'package:death_dice/app/services_scope.dart';
 import 'package:death_dice/screens/log_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
-import 'package:get_it/get_it.dart';
-
-final getIt = GetIt.instance;
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -15,7 +13,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final emailController = TextEditingController();
-  final CognitoInteractor cognito = getIt<CognitoInteractor>();
+  late final CognitoClient cognito = ServicesScope.of(context).cognito;
   final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   bool isLoading = false;
 
@@ -149,7 +147,7 @@ class ResetPasswordConfirmationScreen extends StatefulWidget {
 
 class _ResetPasswordConfirmationScreenState
     extends State<ResetPasswordConfirmationScreen> {
-  final CognitoInteractor cognito = getIt<CognitoInteractor>();
+  late final CognitoClient cognito = ServicesScope.of(context).cognito;
   final codeController = TextEditingController();
   final passwordController = TextEditingController();
   final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");

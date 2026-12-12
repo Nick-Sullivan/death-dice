@@ -73,6 +73,31 @@ void main() {
     expect(game.cache.sessionId, 'session-1');
   });
 
+  test('getSession also remembers our public player id', () async {
+    final result = game.getSession();
+    await settle();
+
+    server.send({
+      'action': 'getSession',
+      'data': 'session-1',
+      'playerId': 'public-1',
+    });
+
+    expect(await result, isTrue);
+    expect(game.cache.sessionId, 'session-1');
+    expect(game.cache.playerId, 'public-1');
+  });
+
+  test('an older server sends no player id', () async {
+    final result = game.getSession();
+    await settle();
+
+    server.send({'action': 'getSession', 'data': 'session-1'});
+
+    expect(await result, isTrue);
+    expect(game.cache.playerId, isNull);
+  });
+
   test('setSession resolves false when the server rejects the id', () async {
     final result = game.setSession('old-session');
     await settle();

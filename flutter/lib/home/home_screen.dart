@@ -5,6 +5,7 @@ import 'package:death_dice/game/game_state.dart';
 import 'package:death_dice/storage/keys.dart';
 import 'package:death_dice/storage/local_store.dart';
 import 'package:death_dice/account/account_screen.dart';
+import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/game/game_screen.dart';
 import 'package:death_dice/account/log_in_screen.dart';
 import 'package:death_dice/game/rule_screen.dart';
@@ -22,6 +23,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final LocalStore database = ServicesScope.of(context).store;
   late final GameConnection websocket = ServicesScope.of(context).game;
+  late final CognitoClient cognito = ServicesScope.of(context).cognito;
   final AssetImage background = const AssetImage(
     "assets/images/can-in-forest.jpg",
   );
@@ -145,6 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
               // Log out: drop the connection too, or the next login opens a
               // second one while this one keeps reconnecting.
               websocket.close();
+              cognito.signOut();
               database.delete(usernameKey);
               database.delete(passwordKey);
               database.delete(accountIdKey);

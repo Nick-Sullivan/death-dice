@@ -73,9 +73,14 @@ jobs:
             --query Parameter.Value --output text > .env
           grep -q '^WEBSOCKET_URL="wss://' .env
 
-      # Don't ship a build whose tests fail — especially on the manual
-      # production path.
+      # Don't ship a build that's unformatted, has analyzer issues or fails its
+      # tests — especially on the manual production path. Same checks as
+      # `mise run flutter:lint` and `mise run flutter:test`.
       - run: flutter pub get
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze
+        run: flutter analyze
       - run: flutter test
 
       - name: Restore upload keystore

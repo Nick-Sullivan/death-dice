@@ -22,7 +22,8 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   void initState() {
-    playerId = websocket.cache.sessionId!;
+    // Our public id in the game state; older servers used the session id.
+    playerId = websocket.cache.playerId ?? websocket.cache.sessionId!;
     gameId = websocket.cache.gameState!.gameId;
     onGameStateUpdated(websocket.cache.gameState!);
     websocket.listenToGameState(onGameStateUpdated);

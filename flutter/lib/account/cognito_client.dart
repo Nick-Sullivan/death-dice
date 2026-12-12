@@ -4,18 +4,22 @@ import 'package:amazon_cognito_identity_dart_2/cognito.dart';
 import 'package:death_dice/analytics/analytics_client.dart';
 import 'package:death_dice/config/app_config.dart';
 import 'package:death_dice/account/account.dart';
+import 'package:flutter/foundation.dart';
 
 /// Accounts and logins, through the Cognito user pool.
+///
+/// The session (tokens, not the password) is kept in [storage], so a restart
+/// can restore it and expired tokens refresh themselves.
 class CognitoClient implements IdTokenSource {
-  CognitoClient(AppConfig config)
+  CognitoClient(AppConfig config, CognitoStorage storage)
     : userPool = CognitoUserPool(
         config.cognitoUserPool,
         config.cognitoClientId,
+        storage: storage,
       );
 
   final CognitoUserPool userPool;
   HashMap userCache = HashMap<String, CognitoUser>();
-  HashMap sessionCache = HashMap<String, CognitoUserSession>();
 
   CognitoUser getUser(String username) {
     if (!userCache.containsKey(username)) {
@@ -24,8 +28,30 @@ class CognitoClient implements IdTokenSource {
     return userCache[username];
   }
 
-  CognitoUserSession getSession(String username) {
-    return sessionCache[username];
+  /// The account from the saved session, refreshing its tokens if they've
+  /// expired; null if there's no saved session or it can't be refreshed.
+  Future<Account?> restoreSession() async {
+    try {
+      final user = await userPool.getCurrentUser();
+      final session = await user?.getSession();
+      if (user == null || session == null || !session.isValid()) return null;
+      return _account(user);
+    } on Exception catch (e) {
+      debugPrint('Could not restore the session: $e');
+      return null;
+    }
+  }
+
+  Future<void> signOut() async {
+    final user = await userPool.getCurrentUser();
+    await user?.signOut(); // forgets the saved tokens
+  }
+
+  Future<Account> _account(CognitoUser user) async {
+    final attributes = await user.getUserAttributes();
+    final accountId = attributes!.singleWhere((a) => a.name == 'sub').value!;
+    final email = attributes.singleWhere((a) => a.name == 'email').value!;
+    return Account(accountId, email);
   }
 
   Future signUp(String username, String password) async {
@@ -51,13 +77,9 @@ class CognitoClient implements IdTokenSource {
 
     CognitoUserException exception;
     try {
-      var session = await cognitoUser.authenticateUser(authDetails);
-      sessionCache[username] = session;
-
-      var attributes = await cognitoUser.getUserAttributes();
-      var accountId = attributes!.singleWhere((a) => a.name == 'sub').value!;
-      var email = attributes.singleWhere((a) => a.name == 'email').value!;
-      return Account(accountId, email);
+      // Also saves the session's tokens in storage.
+      await cognitoUser.authenticateUser(authDetails);
+      return _account(cognitoUser);
     } on CognitoUserNewPasswordRequiredException catch (e) {
       // handle New Password challenge
       exception = e;
@@ -101,9 +123,11 @@ class CognitoClient implements IdTokenSource {
     return cognitoUser.getUserAttributes();
   }
 
+  /// The logged-in user's ID token, refreshed first if it has expired.
   @override
   Future<String> getIdToken(String username) async {
-    final session = getSession(username);
-    return session.idToken.getJwtToken()!;
+    final user = await userPool.getCurrentUser();
+    final session = await user?.getSession();
+    return session!.getIdToken().getJwtToken()!;
   }
 }

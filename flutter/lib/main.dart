@@ -1,4 +1,5 @@
 import 'package:death_dice/account/cognito_client.dart';
+import 'package:death_dice/account/token_storage.dart';
 import 'package:death_dice/analytics/analytics_client.dart';
 import 'package:death_dice/app/app.dart';
 import 'package:death_dice/app/services_scope.dart';
@@ -12,7 +13,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final config = await AppConfig.load();
   final store = await LocalStore.open();
-  final cognito = CognitoClient(config);
+  final cognito = CognitoClient(config, TokenStorage(store.prefs));
   final analytics = AnalyticsClient(config, cognito, http.Client());
   runApp(
     ServicesScope(

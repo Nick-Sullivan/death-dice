@@ -15,7 +15,12 @@ StreamChannel<dynamic> _connectWebSocket(Uri uri) =>
     IOWebSocketChannel.connect(uri);
 
 class GameCache {
+  /// Secret: proves who we are when resuming (setSession). Never shown to others.
   String? sessionId;
+
+  /// Public: how we appear in the game state. Null from servers older than
+  /// the impersonation fix, which used session ids there instead.
+  String? playerId;
   String? gameId;
   GameState? gameState;
 }
@@ -92,6 +97,7 @@ class GameConnection {
 
     if (action == GameAction.getSession) {
       cache.sessionId = map['data'];
+      cache.playerId = map['playerId'];
       _resolve(sessionCompleter, true);
     } else if (action == GameAction.setNickname) {
       _resolve(nicknameCompleter, true);

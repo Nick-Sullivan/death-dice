@@ -51,25 +51,38 @@ class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
   }
 
   Future<bool> isLoggedIn() async {
-    if (!database.containsKey(usernameKey) ||
-        !database.containsKey(passwordKey)) {
+    if (!database.containsKey(usernameKey)) {
       return false;
     }
-    debugPrint('Details already exist, logging in');
-    var username = database.read(usernameKey);
-    var password = database.read(passwordKey);
-    try {
-      var account = await cognito.authenticate(username, password);
+
+    // The saved Cognito session (tokens, refreshed if needed).
+    final account = await cognito.restoreSession();
+    if (account != null) {
       await database.write(accountIdKey, account.id);
       await database.write(accountEmailKey, account.email);
-    } on CognitoUserException catch (e) {
-      if (!mounted) return false;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
-      return false;
+      return true;
     }
-    return true;
+
+    // One-time migration: older versions stored the password. Log in with it
+    // once (which saves a session), then delete it for good.
+    if (database.containsKey(passwordKey)) {
+      debugPrint('Migrating a stored password to a saved session');
+      final username = database.read(usernameKey);
+      final password = database.read(passwordKey);
+      await database.delete(passwordKey);
+      try {
+        final migrated = await cognito.authenticate(username, password);
+        await database.write(accountIdKey, migrated.id);
+        await database.write(accountEmailKey, migrated.email);
+        return true;
+      } on CognitoUserException catch (e) {
+        if (!mounted) return false;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
+      }
+    }
+    return false;
   }
 }
 
@@ -245,7 +258,6 @@ class _LogInScreenState extends State<LogInScreen> {
         passwordController.text,
       );
       await database.write(usernameKey, emailController.text);
-      await database.write(passwordKey, passwordController.text);
       await database.write(accountIdKey, account.id);
       await database.write(accountEmailKey, account.email);
       return true;

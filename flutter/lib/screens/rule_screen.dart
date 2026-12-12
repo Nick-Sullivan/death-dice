@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
 class RuleScreen extends StatefulWidget {
-  const RuleScreen({Key? key}) : super(key: key);
+  const RuleScreen({super.key});
 
   @override
   State<RuleScreen> createState() => _RuleScreenState();
 }
 
 class _RuleScreenState extends State<RuleScreen> {
-  final AssetImage background = const AssetImage("assets/images/desert-oasis.jpg");
-  final AssetImage scroll = const AssetImage("assets/images/ancient-scroll.png");
+  final AssetImage background = const AssetImage(
+    "assets/images/desert-oasis.jpg",
+  );
+  final AssetImage scroll = const AssetImage(
+    "assets/images/ancient-scroll.png",
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -20,18 +24,20 @@ class _RuleScreenState extends State<RuleScreen> {
         decoration: BoxDecoration(
           image: DecorationImage(
             alignment: Alignment.center,
-            colorFilter: ColorFilter.mode(Colors.black.withOpacity(0.5), BlendMode.dstATop),
+            colorFilter: ColorFilter.mode(
+              Colors.black.withValues(alpha: 0.5),
+              BlendMode.dstATop,
+            ),
             fit: BoxFit.cover,
             image: background,
-          )
+          ),
         ),
-        child: buildText()
+        child: buildText(),
       ),
     );
-  
   }
-  
-  AppBar buildAppBar(){
+
+  AppBar buildAppBar() {
     return AppBar(
       title: const Text('Rules'),
       backgroundColor: Theme.of(context).primaryColor,
@@ -39,7 +45,6 @@ class _RuleScreenState extends State<RuleScreen> {
   }
 
   Widget buildText() {
-
     var ruleText = '''
 The rules for death dice are as follows.
 
@@ -67,25 +72,26 @@ May God have mercy on your souls.
     return Stack(
       alignment: Alignment.center,
       children: [
-        Image(
-          image: scroll,
-          width: width,
-          height: height,
-        ),
+        Image(image: scroll, width: width, height: height),
         SizedBox(
           width: width,
           height: height,
           child: Padding(
-            padding: const EdgeInsets.only(left: 78, top: 105, right: 75, bottom: 105),
+            padding: const EdgeInsets.only(
+              left: 78,
+              top: 105,
+              right: 75,
+              bottom: 105,
+            ),
             child: SingleChildScrollView(
               child: Text(
                 ruleText,
-                style: const TextStyle(fontFamily: 'Vox Populi')),
+                style: const TextStyle(fontFamily: 'Vox Populi'),
+              ),
             ),
           ),
         ),
       ],
     );
   }
-
 }

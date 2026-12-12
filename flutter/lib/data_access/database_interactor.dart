@@ -1,7 +1,6 @@
 import 'package:death_dice/model/exceptions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-
 class DatabaseInteractor {
   static late SharedPreferences prefs;
 
@@ -15,11 +14,11 @@ class DatabaseInteractor {
     return prefs.setString(key, value);
   }
 
-  bool containsKey(String key){
+  bool containsKey(String key) {
     return prefs.containsKey(key);
   }
 
-  String read(String key){
+  String read(String key) {
     if (!containsKey(key)) {
       throw KeyNotFoundException(key);
     }
@@ -29,5 +28,4 @@ class DatabaseInteractor {
   Future delete(String key) {
     return prefs.remove(key);
   }
-
 }

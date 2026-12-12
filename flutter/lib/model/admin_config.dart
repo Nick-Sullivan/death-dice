@@ -93,22 +93,26 @@ class AdminConfig {
     if (propertyName == 'hasRandomBeenTongued') return hasRandomBeenTongued;
     if (propertyName == 'hasWestEndBeenOrdered') return hasWestEndBeenOrdered;
     if (propertyName == 'hasTantrumBeenThrown') return hasTantrumBeenThrown;
-    if (propertyName == 'hasElectricityBillCalled')
+    if (propertyName == 'hasElectricityBillCalled') {
       return hasElectricityBillCalled;
+    }
     if (propertyName == 'isStrangerFoiledAgain') return isStrangerFoiledAgain;
     if (propertyName == 'hasBupBeenDowed') return hasBupBeenDowed;
-    if (propertyName == 'hasVenuePlayedSteelPanther')
+    if (propertyName == 'hasVenuePlayedSteelPanther') {
       return hasVenuePlayedSteelPanther;
-    if (propertyName == 'hasHalfTimeSpeechInspired')
+    }
+    if (propertyName == 'hasHalfTimeSpeechInspired') {
       return hasHalfTimeSpeechInspired;
+    }
     if (propertyName == 'isCrevatteWorn') return isCrevatteWorn;
     if (propertyName == 'isFingerRinged') return isFingerRinged;
     if (propertyName == 'areSexyClownsReal') return areSexyClownsReal;
     if (propertyName == 'isMagicGathered') return isMagicGathered;
     if (propertyName == 'isHotSauceConsumed') return isHotSauceConsumed;
     if (propertyName == 'isArmpitFarted') return isArmpitFarted;
-    if (propertyName == 'isChronicRhinitusTreated')
+    if (propertyName == 'isChronicRhinitusTreated') {
       return isChronicRhinitusTreated;
+    }
     if (propertyName == 'isCatchupOrganised') return isCatchupOrganised;
     if (propertyName == 'isMagicMikeRecreated') return isMagicMikeRecreated;
     if (propertyName == 'isHotDogEaten') return isHotDogEaten;
@@ -122,22 +126,26 @@ class AdminConfig {
     if (propertyName == 'hasRandomBeenTongued') hasRandomBeenTongued = value;
     if (propertyName == 'hasWestEndBeenOrdered') hasWestEndBeenOrdered = value;
     if (propertyName == 'hasTantrumBeenThrown') hasTantrumBeenThrown = value;
-    if (propertyName == 'hasElectricityBillCalled')
+    if (propertyName == 'hasElectricityBillCalled') {
       hasElectricityBillCalled = value;
+    }
     if (propertyName == 'isStrangerFoiledAgain') isStrangerFoiledAgain = value;
     if (propertyName == 'hasBupBeenDowed') hasBupBeenDowed = value;
-    if (propertyName == 'hasVenuePlayedSteelPanther')
+    if (propertyName == 'hasVenuePlayedSteelPanther') {
       hasVenuePlayedSteelPanther = value;
-    if (propertyName == 'hasHalfTimeSpeechInspired')
+    }
+    if (propertyName == 'hasHalfTimeSpeechInspired') {
       hasHalfTimeSpeechInspired = value;
+    }
     if (propertyName == 'isCrevatteWorn') isCrevatteWorn = value;
     if (propertyName == 'isFingerRinged') isFingerRinged = value;
     if (propertyName == 'areSexyClownsReal') areSexyClownsReal = value;
     if (propertyName == 'isMagicGathered') isMagicGathered = value;
     if (propertyName == 'isHotSauceConsumed') isHotSauceConsumed = value;
     if (propertyName == 'isArmpitFarted') isArmpitFarted = value;
-    if (propertyName == 'isChronicRhinitusTreated')
+    if (propertyName == 'isChronicRhinitusTreated') {
       isChronicRhinitusTreated = value;
+    }
     if (propertyName == 'isCatchupOrganised') isCatchupOrganised = value;
     if (propertyName == 'isMagicMikeRecreated') isMagicMikeRecreated = value;
     if (propertyName == 'isHotDogEaten') isHotDogEaten = value;

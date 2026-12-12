@@ -23,10 +23,12 @@ class AccountScreen extends StatefulWidget {
 class _AccountScreenState extends State<AccountScreen> {
   final CognitoInteractor cognito = getIt<CognitoInteractor>();
   final AnalyticsInteractor analytics = getIt<AnalyticsInteractor>();
-  final AssetImage background =
-      const AssetImage("assets/images/desert-tins.jpg");
-  final AssetImage canLogo =
-      const AssetImage("assets/images/can-logo-grey.png");
+  final AssetImage background = const AssetImage(
+    "assets/images/desert-tins.jpg",
+  );
+  final AssetImage canLogo = const AssetImage(
+    "assets/images/can-logo-grey.png",
+  );
   bool isLoading = false;
   Statistics? statistics;
 
@@ -47,13 +49,16 @@ class _AccountScreenState extends State<AccountScreen> {
       body: Container(
         constraints: const BoxConstraints.expand(),
         decoration: BoxDecoration(
-            image: DecorationImage(
-          alignment: Alignment.center,
-          colorFilter: ColorFilter.mode(
-              Colors.black.withOpacity(0.5), BlendMode.dstATop),
-          fit: BoxFit.cover,
-          image: background,
-        )),
+          image: DecorationImage(
+            alignment: Alignment.center,
+            colorFilter: ColorFilter.mode(
+              Colors.black.withValues(alpha: 0.5),
+              BlendMode.dstATop,
+            ),
+            fit: BoxFit.cover,
+            image: background,
+          ),
+        ),
         child: buildGameStatistics(),
       ),
     );
@@ -128,11 +133,7 @@ class _AccountScreenState extends State<AccountScreen> {
     return Stack(
       alignment: Alignment.center,
       children: [
-        Image(
-          image: canLogo,
-          width: width,
-          height: height,
-        ),
+        Image(image: canLogo, width: width, height: height),
         Container(
           alignment: Alignment.center,
           width: width,
@@ -142,7 +143,9 @@ class _AccountScreenState extends State<AccountScreen> {
             child: RichText(
               text: TextSpan(
                 style: TextStyle(
-                    color: Color(0xffb7212a), fontFamily: 'Stanford Breath'),
+                  color: Color(0xffb7212a),
+                  fontFamily: 'Stanford Breath',
+                ),
                 children: spans,
               ),
               textAlign: TextAlign.left,

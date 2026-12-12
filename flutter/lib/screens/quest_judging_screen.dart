@@ -30,10 +30,9 @@ class _QuestJudgingScreenState extends State<QuestJudgingScreen> {
   @override
   void initState() {
     isLoading = true;
-    analytics
-        .init()
-        .then((_) => analytics.getConfig(widget.username))
-        .then((value) {
+    analytics.init().then((_) => analytics.getConfig(widget.username)).then((
+      value,
+    ) {
       adminConfig = value;
       setState(() => isLoading = false);
     });
@@ -42,10 +41,7 @@ class _QuestJudgingScreenState extends State<QuestJudgingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: buildAppBar(),
-      body: buildBody(),
-    );
+    return Scaffold(appBar: buildAppBar(), body: buildBody());
   }
 
   AppBar buildAppBar() {
@@ -61,8 +57,9 @@ class _QuestJudgingScreenState extends State<QuestJudgingScreen> {
         child: SizedBox(
           width: 50,
           height: 50,
-          child:
-              CircularProgressIndicator(color: Theme.of(context).primaryColor),
+          child: CircularProgressIndicator(
+            color: Theme.of(context).primaryColor,
+          ),
         ),
       );
     }
@@ -98,13 +95,14 @@ class _QuestJudgingScreenState extends State<QuestJudgingScreen> {
     return ListTile(
       title: Text(propertyName),
       trailing: Checkbox(
-          activeColor: Colors.red.shade400,
-          value: adminConfig!.getProperty(propertyName),
-          onChanged: (value) {
-            adminConfig!.setProperty(propertyName, value!);
-            analytics.setConfig(widget.username, adminConfig!);
-            setState(() {});
-          }),
+        activeColor: Colors.red.shade400,
+        value: adminConfig!.getProperty(propertyName),
+        onChanged: (value) {
+          adminConfig!.setProperty(propertyName, value!);
+          analytics.setConfig(widget.username, adminConfig!);
+          setState(() {});
+        },
+      ),
     );
   }
 }

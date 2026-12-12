@@ -3,11 +3,11 @@ import 'package:death_dice/screens/log_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
 import 'package:get_it/get_it.dart';
+
 final getIt = GetIt.instance;
 
-
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({Key? key}) : super(key: key);
+  const SignUpScreen({super.key});
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -42,7 +42,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
               child: buildEmail(),
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 15.0, right: 15.0, top: 15, bottom: 15),
+              padding: const EdgeInsets.only(
+                left: 15.0,
+                right: 15.0,
+                top: 15,
+                bottom: 15,
+              ),
               child: buildPassword(),
             ),
             buildSignUpButton(),
@@ -55,15 +60,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   Widget buildLogo() {
     var image = isLoading
-      ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
-      : Image(image: canLogo);
-    return Center(
-      child: SizedBox(
-        width: 200,
-        height: 150,
-        child: image,
-      ),
-    );
+        ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
+        : Image(image: canLogo);
+    return Center(child: SizedBox(width: 200, height: 150, child: image));
   }
 
   Widget buildEmail() {
@@ -98,15 +97,23 @@ class _SignUpScreenState extends State<SignUpScreen> {
         color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
       ),
       child: TextButton(
-        onPressed: isLoading ? null : () async {
-          setState(() => isLoading = true);
-          var success = await signUp();
-          setState(() => isLoading = false);
+        onPressed: isLoading
+            ? null
+            : () async {
+                setState(() => isLoading = true);
+                var success = await signUp();
+                setState(() => isLoading = false);
 
-          if (success && mounted){
-            Navigator.push(context, MaterialPageRoute(builder: (_) => SignUpConfirmationScreen(email: emailController.text)));
-          }
-        },
+                if (success && mounted) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          SignUpConfirmationScreen(email: emailController.text),
+                    ),
+                  );
+                }
+              },
         child: const Text(
           'Sign up',
           style: TextStyle(color: Colors.white, fontSize: 25),
@@ -117,9 +124,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   Widget buildGoBack() {
     return TextButton(
-      onPressed: isLoading ? null : (){
-        Navigator.pop(context);
-      },
+      onPressed: isLoading
+          ? null
+          : () {
+              Navigator.pop(context);
+            },
       child: Text(
         'Already have an account? Sign in',
         style: TextStyle(
@@ -134,27 +143,24 @@ class _SignUpScreenState extends State<SignUpScreen> {
     try {
       await cognito.signUp(emailController.text, passwordController.text);
       return true;
-    } on CognitoClientException catch(e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? ""))
-      );
+    } on CognitoClientException catch (e) {
+      if (!mounted) return false;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
       return false;
     }
   }
-
 }
-
 
 class SignUpConfirmationScreen extends StatefulWidget {
   final String email;
 
-  const SignUpConfirmationScreen({
-    super.key,
-    required this.email,
-  });
+  const SignUpConfirmationScreen({super.key, required this.email});
 
   @override
-  State<SignUpConfirmationScreen> createState() => _SignUpConfirmationScreenState();
+  State<SignUpConfirmationScreen> createState() =>
+      _SignUpConfirmationScreenState();
 }
 
 class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
@@ -179,10 +185,7 @@ class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
               padding: const EdgeInsets.only(top: 60.0, bottom: 30.0),
               child: buildLogo(),
             ),
-            Padding(
-              padding: const EdgeInsets.all(30),
-              child: buildCodeInput(),
-            ),
+            Padding(padding: const EdgeInsets.all(30), child: buildCodeInput()),
             buildConfirmButton(),
             buildResendCode(),
           ],
@@ -193,18 +196,12 @@ class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
 
   Widget buildLogo() {
     var image = isLoading
-      ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
-      : Image(image: canLogo);
-    return Center(
-      child: SizedBox(
-        width: 200,
-        height: 150,
-        child: image,
-      ),
-    );
+        ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
+        : Image(image: canLogo);
+    return Center(child: SizedBox(width: 200, height: 150, child: image));
   }
 
-  Widget buildCodeInput(){
+  Widget buildCodeInput() {
     return TextField(
       controller: codeController,
       decoration: const InputDecoration(
@@ -215,8 +212,8 @@ class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
       keyboardType: TextInputType.number,
     );
   }
-  
-  Widget buildConfirmButton(){
+
+  Widget buildConfirmButton() {
     return Container(
       height: 50,
       width: 250,
@@ -225,24 +222,27 @@ class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
         borderRadius: BorderRadius.circular(20),
       ),
       child: TextButton(
-        onPressed: isLoading ? null : () async {
-          setState(() => isLoading = true);
-          var success = await confirm();
-          setState(() => isLoading = false);
+        onPressed: isLoading
+            ? null
+            : () async {
+                setState(() => isLoading = true);
+                var success = await confirm();
+                setState(() => isLoading = false);
 
-          if (success && mounted){
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Account created"))
-            );
+                if (success && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Account created")),
+                  );
 
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(
-                builder: (context) => LogInScreen(initialEmail: widget.email)
-              ), 
-              (Route<dynamic> route) => false
-            );
-          }
-        },
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          LogInScreen(initialEmail: widget.email),
+                    ),
+                    (Route<dynamic> route) => false,
+                  );
+                }
+              },
         child: const Text(
           'Confirm',
           style: TextStyle(color: Colors.white, fontSize: 25),
@@ -268,10 +268,11 @@ class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
     try {
       await cognito.confirmRegistration(widget.email, codeController.text);
       return true;
-    } on CognitoClientException catch(e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? ""))
-      );
+    } on CognitoClientException catch (e) {
+      if (!mounted) return false;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
       return false;
     }
   }
@@ -279,11 +280,11 @@ class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
   void resendCode() async {
     try {
       await cognito.resendConfirmationCode(widget.email);
-    } on CognitoClientException catch(e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? ""))
-      );
+    } on CognitoClientException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
     }
   }
-
 }

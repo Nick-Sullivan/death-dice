@@ -3,6 +3,7 @@ import 'package:death_dice/model/game_state.dart';
 import 'package:death_dice/screens/home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+
 final getIt = GetIt.instance;
 
 class GameScreen extends StatefulWidget {
@@ -20,7 +21,7 @@ class _GameScreenState extends State<GameScreen> {
   bool isSpectator = false;
   bool isTurnComplete = false;
   bool isLoading = false;
-  
+
   @override
   void initState() {
     playerId = websocket.cache.sessionId!;
@@ -30,7 +31,7 @@ class _GameScreenState extends State<GameScreen> {
     websocket.listenToDisconnect(onDisconnected);
     super.initState();
   }
-  
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -43,7 +44,12 @@ class _GameScreenState extends State<GameScreen> {
                 child: buildGameCode(),
               ),
               Padding(
-                padding: const EdgeInsets.only(top: 30, left: 15, right: 15, bottom: 30),
+                padding: const EdgeInsets.only(
+                  top: 30,
+                  left: 15,
+                  right: 15,
+                  bottom: 30,
+                ),
                 child: buildDisconnectButton(),
               ),
               Padding(
@@ -70,10 +76,7 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Widget buildGameCode() {
-    return Text(
-      gameId,
-      style: const TextStyle(fontStyle: FontStyle.italic),
-    );
+    return Text(gameId, style: const TextStyle(fontStyle: FontStyle.italic));
   }
 
   Widget buildDisconnectButton() {
@@ -97,7 +100,6 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Widget buildToggleSpectatingButton() {
-
     var enabled = !isLoading;
     return Container(
       height: 50,
@@ -107,10 +109,14 @@ class _GameScreenState extends State<GameScreen> {
         borderRadius: BorderRadius.circular(20),
       ),
       child: TextButton(
-        onPressed: enabled ? () async {
-          setState(() => isLoading = true);
-          isSpectator ? websocket.stopSpectating() : websocket.startSpectating();
-        } : null,
+        onPressed: enabled
+            ? () async {
+                setState(() => isLoading = true);
+                isSpectator
+                    ? websocket.stopSpectating()
+                    : websocket.startSpectating();
+              }
+            : null,
         child: Text(
           isSpectator ? 'Stop Spectating' : 'Spectate',
           style: const TextStyle(color: Colors.white, fontSize: 25),
@@ -129,10 +135,12 @@ class _GameScreenState extends State<GameScreen> {
         borderRadius: BorderRadius.circular(20),
       ),
       child: TextButton(
-        onPressed: enabled ? () async {
-          setState(() => isLoading = true);
-          websocket.newRound();
-        } : null,
+        onPressed: enabled
+            ? () async {
+                setState(() => isLoading = true);
+                websocket.newRound();
+              }
+            : null,
         child: const Text(
           'New round',
           style: TextStyle(color: Colors.white, fontSize: 25),
@@ -142,7 +150,8 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Widget buildRollDiceButton() {
-    var enabled = !isRoundComplete && !isTurnComplete && !isLoading && !isSpectator;
+    var enabled =
+        !isRoundComplete && !isTurnComplete && !isLoading && !isSpectator;
     return Container(
       height: 50,
       width: 250,
@@ -151,10 +160,12 @@ class _GameScreenState extends State<GameScreen> {
         borderRadius: BorderRadius.circular(20),
       ),
       child: TextButton(
-        onPressed: enabled ? () async {
-          setState(() => isLoading = true);
-          websocket.rollDice();
-        } : null,
+        onPressed: enabled
+            ? () async {
+                setState(() => isLoading = true);
+                websocket.rollDice();
+              }
+            : null,
         child: const Text(
           'Roll dice',
           style: TextStyle(color: Colors.white, fontSize: 25),
@@ -166,30 +177,30 @@ class _GameScreenState extends State<GameScreen> {
   Widget buildGameDisplay() {
     var gameState = websocket.cache.gameState!;
     var text = "";
-    for (var player in gameState.players){
+    for (var player in gameState.players) {
       var values = <String>[];
-      for (var roll in player.diceRolls){
+      for (var roll in player.diceRolls) {
         values.add(roll.value.toString());
       }
-      text += "${player.nickname}(${player.winCount}): ${values.join(',')} ${player.rollResult!.value}\r\n";
+      text +=
+          "${player.nickname}(${player.winCount}): ${values.join(',')} ${player.rollResult!.value}\r\n";
     }
 
-    for (var spectator in gameState.spectators){
+    for (var spectator in gameState.spectators) {
       text += "(Spectator) ${spectator.nickname}\r\n";
     }
 
-    return Text(
-      text,
-      style: const TextStyle(fontStyle: FontStyle.italic),
-    );
+    return Text(text, style: const TextStyle(fontStyle: FontStyle.italic));
   }
 
   void onGameStateUpdated(GameState gamestate) {
     debugPrint('Game updated');
     isRoundComplete = gamestate.round.isComplete;
 
-    isSpectator = gamestate.spectators.where((s) => s.id == playerId).isNotEmpty;
-    if (!isSpectator){
+    isSpectator = gamestate.spectators
+        .where((s) => s.id == playerId)
+        .isNotEmpty;
+    if (!isSpectator) {
       var player = gamestate.players.firstWhere((p) => p.id == playerId);
       isTurnComplete = player.isTurnFinished;
     }
@@ -200,7 +211,7 @@ class _GameScreenState extends State<GameScreen> {
     await websocket.destroySession(playerId);
     websocket.close();
   }
-  
+
   void onDisconnected() {
     Navigator.pushReplacement(
       context,

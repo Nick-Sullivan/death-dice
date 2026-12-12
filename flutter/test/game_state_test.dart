@@ -6,37 +6,37 @@ import 'package:flutter_test/flutter_test.dart';
 /// A `gameState` message's `data`, shaped like the server's
 /// `NotifyGameStateHandler` output.
 Map<String, dynamic> serverGameState() => {
-      'gameId': 'ABCD',
-      'players': [
-        {
-          'id': 'player-1',
-          'nickname': 'Mr Eleven',
-          'turnFinished': true,
-          'winCount': 3,
-          'rollResult': 'WINNER',
-          'connectionStatus': 'CONNECTED',
-          'rollTotal': 11,
-          'diceValue': jsonEncode([
-            {'id': 'D6', 'value': 6, 'is_death_dice': false},
-            {'id': 'D6', 'value': 5, 'is_death_dice': false},
-            {'id': 'D4', 'value': 2, 'is_death_dice': true},
-          ]),
-        },
-        {
-          // Hasn't rolled yet: no rollTotal or diceValue, empty rollResult
-          'id': 'player-2',
-          'nickname': 'Roib',
-          'turnFinished': false,
-          'winCount': 0,
-          'rollResult': '',
-          'connectionStatus': 'PENDING_TIMEOUT',
-        },
-      ],
-      'spectators': [
-        {'id': 'spectator-1', 'nickname': 'Angus'},
-      ],
-      'round': {'complete': false},
-    };
+  'gameId': 'ABCD',
+  'players': [
+    {
+      'id': 'player-1',
+      'nickname': 'Mr Eleven',
+      'turnFinished': true,
+      'winCount': 3,
+      'rollResult': 'WINNER',
+      'connectionStatus': 'CONNECTED',
+      'rollTotal': 11,
+      'diceValue': jsonEncode([
+        {'id': 'D6', 'value': 6, 'is_death_dice': false},
+        {'id': 'D6', 'value': 5, 'is_death_dice': false},
+        {'id': 'D4', 'value': 2, 'is_death_dice': true},
+      ]),
+    },
+    {
+      // Hasn't rolled yet: no rollTotal or diceValue, empty rollResult
+      'id': 'player-2',
+      'nickname': 'Roib',
+      'turnFinished': false,
+      'winCount': 0,
+      'rollResult': '',
+      'connectionStatus': 'PENDING_TIMEOUT',
+    },
+  ],
+  'spectators': [
+    {'id': 'spectator-1', 'nickname': 'Angus'},
+  ],
+  'round': {'complete': false},
+};
 
 void main() {
   test('parses the game, round and spectators', () {
@@ -71,8 +71,18 @@ void main() {
   test('every server roll result has a client equivalent', () {
     // Mirrors RollResultNote in lambda/game/layer/python/domain_models/roll_result.py
     const serverValues = [
-      '', 'DUAL_WIELD', 'HEAD_ON_TABLE', 'FINISH_DRINK', 'POOL', 'SIP_DRINK',
-      'SHOWER', 'THREE_WAY_TIE', 'TIE', 'UH_OH', 'WINNER', 'WISH_PURCHASE',
+      '',
+      'DUAL_WIELD',
+      'HEAD_ON_TABLE',
+      'FINISH_DRINK',
+      'POOL',
+      'SIP_DRINK',
+      'SHOWER',
+      'THREE_WAY_TIE',
+      'TIE',
+      'UH_OH',
+      'WINNER',
+      'WISH_PURCHASE',
       'COCKRING_HANDS',
     ];
     for (final value in serverValues) {

@@ -7,7 +7,7 @@ import 'package:get_it/get_it.dart';
 final getIt = GetIt.instance;
 
 class ForgotPasswordScreen extends StatefulWidget {
-  const ForgotPasswordScreen({Key? key}) : super(key: key);
+  const ForgotPasswordScreen({super.key});
 
   @override
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
@@ -37,7 +37,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
             Padding(
               padding: const EdgeInsets.only(
-                  left: 15, right: 15, top: 0, bottom: 30),
+                left: 15,
+                right: 15,
+                top: 0,
+                bottom: 30,
+              ),
               child: buildEmail(),
             ),
             buildRequestPasswordChange(),
@@ -52,13 +56,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     var image = isLoading
         ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
         : Image(image: canLogo);
-    return Center(
-      child: SizedBox(
-        width: 200,
-        height: 150,
-        child: image,
-      ),
-    );
+    return Center(child: SizedBox(width: 200, height: 150, child: image));
   }
 
   Widget buildEmail() {
@@ -91,10 +89,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 setState(() => isLoading = false);
                 if (success && mounted) {
                   Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => ResetPasswordConfirmationScreen(
-                              email: emailController.text)));
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ResetPasswordConfirmationScreen(
+                        email: emailController.text,
+                      ),
+                    ),
+                  );
                 }
               },
         child: const Text(
@@ -127,8 +128,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       await cognito.forgotPassword(emailController.text);
       return true;
     } on CognitoClientException catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message ?? "")));
+      if (!mounted) return false;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
       return false;
     }
   }
@@ -137,10 +140,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 class ResetPasswordConfirmationScreen extends StatefulWidget {
   final String email;
 
-  const ResetPasswordConfirmationScreen({
-    super.key,
-    required this.email,
-  });
+  const ResetPasswordConfirmationScreen({super.key, required this.email});
 
   @override
   State<ResetPasswordConfirmationScreen> createState() =>
@@ -174,7 +174,11 @@ class _ResetPasswordConfirmationScreenState
             ),
             Padding(
               padding: const EdgeInsets.only(
-                  left: 15.0, right: 15.0, top: 15, bottom: 15),
+                left: 15.0,
+                right: 15.0,
+                top: 15,
+                bottom: 15,
+              ),
               child: buildPassword(),
             ),
             Padding(
@@ -193,13 +197,7 @@ class _ResetPasswordConfirmationScreenState
     var image = isLoading
         ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
         : Image(image: canLogo);
-    return Center(
-      child: SizedBox(
-        width: 200,
-        height: 150,
-        child: image,
-      ),
-    );
+    return Center(child: SizedBox(width: 200, height: 150, child: image));
   }
 
   Widget buildPassword() {
@@ -244,12 +242,15 @@ class _ResetPasswordConfirmationScreenState
 
                 if (success && mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("Password has been reset")));
+                    const SnackBar(content: Text("Password has been reset")),
+                  );
                   Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute(
-                          builder: (context) =>
-                              LogInScreen(initialEmail: widget.email)),
-                      (Route<dynamic> route) => false);
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          LogInScreen(initialEmail: widget.email),
+                    ),
+                    (Route<dynamic> route) => false,
+                  );
                 }
               },
         child: const Text(
@@ -276,11 +277,16 @@ class _ResetPasswordConfirmationScreenState
   Future<bool> confirm() async {
     try {
       await cognito.confirmPassword(
-          widget.email, passwordController.text, codeController.text);
+        widget.email,
+        passwordController.text,
+        codeController.text,
+      );
       return true;
     } on CognitoClientException catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message ?? "")));
+      if (!mounted) return false;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
       return false;
     }
   }
@@ -289,8 +295,10 @@ class _ResetPasswordConfirmationScreenState
     try {
       await cognito.resendConfirmationCode(widget.email);
     } on CognitoClientException catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message ?? "")));
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
     }
   }
 }

@@ -143,7 +143,7 @@ class WebsocketInteractor {
         "sessionId": cache.sessionId,
         "nickname": name,
         "accountId": accountId,
-      }
+      },
     };
     channel.sink.add(jsonEncode(message));
     return nicknameCompleter.future;
@@ -154,9 +154,7 @@ class WebsocketInteractor {
     gameCompleter = Completer();
     var message = {
       "action": "createGame",
-      "data": {
-        "sessionId": cache.sessionId,
-      }
+      "data": {"sessionId": cache.sessionId},
     };
     channel.sink.add(jsonEncode(message));
     return gameCompleter.future;
@@ -167,10 +165,7 @@ class WebsocketInteractor {
     gameCompleter = Completer();
     var message = {
       "action": "joinGame",
-      "data": {
-        "sessionId": cache.sessionId,
-        "gameId": code,
-      }
+      "data": {"sessionId": cache.sessionId, "gameId": code},
     };
     channel.sink.add(jsonEncode(message));
     return gameCompleter.future;

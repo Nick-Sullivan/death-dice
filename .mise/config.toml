@@ -91,6 +91,24 @@ description = "Fetch Flutter packages"
 dir = "flutter"
 run = "flutter pub get"
 
+[tasks."flutter:lint"]
+description = "Check Dart formatting and run the analyzer (like lint for Python). --fix to apply fixes"
+quiet = true # multi-line script: mise would only echo its first line ("if ...")
+dir = "flutter"
+usage = 'flag "--fix" help="Apply dart fixes and reformat instead of just checking"'
+run = '''
+if [ "$usage_fix" = "true" ]; then
+  dart fix --apply && dart format lib test && flutter analyze
+else
+  dart format --output=none --set-exit-if-changed lib test && flutter analyze
+fi
+'''
+
+[tasks."flutter:fmt"]
+description = "Format the Flutter app's Dart code (what VS Code does on save)"
+dir = "flutter"
+run = "dart format lib test"
+
 [tasks."flutter:test"]
 description = "Run the Flutter app's tests (CI runs these before every release)"
 dir = "flutter"

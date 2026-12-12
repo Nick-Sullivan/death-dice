@@ -1,5 +1,3 @@
-
-
 class Statistics {
   final int diceRolled;
   final int roundsPlayed;

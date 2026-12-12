@@ -30,10 +30,9 @@ class _AdminScreenState extends State<AdminScreen> {
   @override
   void initState() {
     isLoading = true;
-    analytics
-        .init()
-        .then((_) => analytics.getConfig(widget.username))
-        .then((value) {
+    analytics.init().then((_) => analytics.getConfig(widget.username)).then((
+      value,
+    ) {
       adminConfig = value;
       setState(() => isLoading = false);
     });
@@ -42,10 +41,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: buildAppBar(),
-      body: buildBody(),
-    );
+    return Scaffold(appBar: buildAppBar(), body: buildBody());
   }
 
   AppBar buildAppBar() {
@@ -61,8 +57,9 @@ class _AdminScreenState extends State<AdminScreen> {
         child: SizedBox(
           width: 50,
           height: 50,
-          child:
-              CircularProgressIndicator(color: Theme.of(context).primaryColor),
+          child: CircularProgressIndicator(
+            color: Theme.of(context).primaryColor,
+          ),
         ),
       );
     }
@@ -72,57 +69,62 @@ class _AdminScreenState extends State<AdminScreen> {
         ListTile(
           title: const Text("Nick - Quest Judge"),
           trailing: Checkbox(
-              activeColor: Colors.red.shade400,
-              value: adminConfig!.isNickQuestJudge,
-              onChanged: (value) {
-                adminConfig!.isNickQuestJudge = value!;
-                analytics.setConfig(widget.username, adminConfig!);
-                setState(() {});
-              }),
+            activeColor: Colors.red.shade400,
+            value: adminConfig!.isNickQuestJudge,
+            onChanged: (value) {
+              adminConfig!.isNickQuestJudge = value!;
+              analytics.setConfig(widget.username, adminConfig!);
+              setState(() {});
+            },
+          ),
         ),
         ListTile(
           title: const Text("Nick - Quest Target"),
           trailing: Checkbox(
-              activeColor: Colors.red.shade400,
-              value: adminConfig!.isNickQuestTarget,
-              onChanged: (value) {
-                adminConfig!.isNickQuestTarget = value!;
-                analytics.setConfig(widget.username, adminConfig!);
-                setState(() {});
-              }),
+            activeColor: Colors.red.shade400,
+            value: adminConfig!.isNickQuestTarget,
+            onChanged: (value) {
+              adminConfig!.isNickQuestTarget = value!;
+              analytics.setConfig(widget.username, adminConfig!);
+              setState(() {});
+            },
+          ),
         ),
         ListTile(
           title: const Text("Matt - Quest Judge"),
           trailing: Checkbox(
-              activeColor: Colors.red.shade400,
-              value: adminConfig!.isMattQuestJudge,
-              onChanged: (value) {
-                adminConfig!.isMattQuestJudge = value!;
-                analytics.setConfig(widget.username, adminConfig!);
-                setState(() {});
-              }),
+            activeColor: Colors.red.shade400,
+            value: adminConfig!.isMattQuestJudge,
+            onChanged: (value) {
+              adminConfig!.isMattQuestJudge = value!;
+              analytics.setConfig(widget.username, adminConfig!);
+              setState(() {});
+            },
+          ),
         ),
         ListTile(
           title: const Text("Matt - Quest Target"),
           trailing: Checkbox(
-              activeColor: Colors.red.shade400,
-              value: adminConfig!.isMattQuestTarget,
-              onChanged: (value) {
-                adminConfig!.isMattQuestTarget = value!;
-                analytics.setConfig(widget.username, adminConfig!);
-                setState(() {});
-              }),
+            activeColor: Colors.red.shade400,
+            value: adminConfig!.isMattQuestTarget,
+            onChanged: (value) {
+              adminConfig!.isMattQuestTarget = value!;
+              analytics.setConfig(widget.username, adminConfig!);
+              setState(() {});
+            },
+          ),
         ),
         ListTile(
           title: const Text("Angus - Quest Target"),
           trailing: Checkbox(
-              activeColor: Colors.red.shade400,
-              value: adminConfig!.isAngusQuestTarget,
-              onChanged: (value) {
-                adminConfig!.isAngusQuestTarget = value!;
-                analytics.setConfig(widget.username, adminConfig!);
-                setState(() {});
-              }),
+            activeColor: Colors.red.shade400,
+            value: adminConfig!.isAngusQuestTarget,
+            onChanged: (value) {
+              adminConfig!.isAngusQuestTarget = value!;
+              analytics.setConfig(widget.username, adminConfig!);
+              setState(() {});
+            },
+          ),
         ),
       ],
     );

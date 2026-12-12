@@ -29,6 +29,17 @@
     "editor.formatOnType": false,
     "editor.detectIndentation": false
   },
+  "[dart]": {
+    // Same as the other Flutter apps: the codebase stays `dart format`-clean (mise run flutter:lint)
+    "editor.defaultFormatter": "Dart-Code.dart-code",
+    "editor.formatOnSave": true,
+    "editor.formatOnType": true
+  },
+  // Use mise's Flutter (same version as CI), not the Windows Flutter on PATH
+  "dart.getFlutterSdkCommand": {
+    "executable": "/home/nick/.local/bin/mise",
+    "args": ["where", "flutter@3.32.8-stable"]
+  },
   "python.formatting.provider": "none",
   // Use the venv's ruff (pinned by uv.lock) so the editor matches `mise run lint`
   "ruff.importStrategy": "fromEnvironment"

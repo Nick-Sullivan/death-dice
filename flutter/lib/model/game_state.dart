@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 enum GameAction {
@@ -10,7 +9,7 @@ enum GameAction {
   destroySession,
 }
 
-enum RollResult{
+enum RollResult {
   none(''),
   cockringHands('COCKRING_HANDS'),
   dualWield('DUAL_WIELD'),
@@ -23,17 +22,16 @@ enum RollResult{
   tie('TIE'),
   uhOh('UH_OH'),
   winner('WINNER'),
-  wishPurchase('WISH_PURCHASE'),
-  ;
+  wishPurchase('WISH_PURCHASE');
 
   final String value;
   static final Map<String, RollResult> _byValue = {};
 
   const RollResult(this.value);
 
-  static RollResult getByValue(String value){
-    if (_byValue.isEmpty){
-      for (var result in RollResult.values){
+  static RollResult getByValue(String value) {
+    if (_byValue.isEmpty) {
+      for (var result in RollResult.values) {
         _byValue[result.value] = result;
       }
     }
@@ -41,15 +39,7 @@ enum RollResult{
   }
 }
 
-enum Dice {
-  d4,
-  d6,
-  d8,
-  d10,
-  d12,
-  d20,
-  d10percentile,
-}
+enum Dice { d4, d6, d8, d10, d12, d20, d10percentile }
 
 class GameState {
   String gameId;
@@ -59,13 +49,13 @@ class GameState {
 
   GameState(this.gameId, this.players, this.spectators, this.round);
 
-  factory GameState.fromJson(Map<String, dynamic> map){
+  factory GameState.fromJson(Map<String, dynamic> map) {
     var players = <GamePlayer>[];
-    for (var playerJson in map['players']){
+    for (var playerJson in map['players']) {
       players.add(GamePlayer.fromJson(playerJson));
     }
     var spectators = <GameSpectator>[];
-    for (var spectatorJson in map['spectators']){
+    for (var spectatorJson in map['spectators']) {
       spectators.add(GameSpectator.fromJson(spectatorJson));
     }
     return GameState(
@@ -77,21 +67,16 @@ class GameState {
   }
 }
 
-
 class GameSpectator {
   String id;
   String nickname;
 
   GameSpectator(this.id, this.nickname);
 
-  factory GameSpectator.fromJson(Map<String, dynamic> map){
-    return GameSpectator(
-      map['id'],
-      map['nickname'],
-    );
+  factory GameSpectator.fromJson(Map<String, dynamic> map) {
+    return GameSpectator(map['id'], map['nickname']);
   }
 }
-
 
 class GamePlayer {
   String id;
@@ -102,13 +87,21 @@ class GamePlayer {
   int? rollTotal;
   List<DiceRoll> diceRolls;
 
-  GamePlayer(this.id, this.nickname, this.isTurnFinished, this.winCount, this.rollResult, this.rollTotal, this.diceRolls);
+  GamePlayer(
+    this.id,
+    this.nickname,
+    this.isTurnFinished,
+    this.winCount,
+    this.rollResult,
+    this.rollTotal,
+    this.diceRolls,
+  );
 
-  factory GamePlayer.fromJson(Map<String, dynamic> map){
+  factory GamePlayer.fromJson(Map<String, dynamic> map) {
     var rolls = <DiceRoll>[];
-    if (map.containsKey('diceValue')){
+    if (map.containsKey('diceValue')) {
       var diceList = json.decode(map['diceValue']);
-      for (var diceJson in diceList){
+      for (var diceJson in diceList) {
         rolls.add(DiceRoll.fromJson(diceJson));
       }
     }
@@ -117,7 +110,9 @@ class GamePlayer {
       map['nickname'],
       map['turnFinished'],
       map['winCount'],
-      map['rollResult'] == null ? null : RollResult.getByValue(map['rollResult']),
+      map['rollResult'] == null
+          ? null
+          : RollResult.getByValue(map['rollResult']),
       map['rollTotal'],
       rolls,
     );
@@ -129,11 +124,8 @@ class DiceRoll {
   int value;
   DiceRoll(this.dice, this.value);
 
-  factory DiceRoll.fromJson(Map<String, dynamic> map){
-    return DiceRoll(
-      Dice.values.byName(map['id'].toLowerCase()),
-      map['value'],
-    );
+  factory DiceRoll.fromJson(Map<String, dynamic> map) {
+    return DiceRoll(Dice.values.byName(map['id'].toLowerCase()), map['value']);
   }
 }
 
@@ -142,9 +134,7 @@ class GameRound {
 
   GameRound(this.isComplete);
 
-  factory GameRound.fromJson(Map<String, dynamic> map){
-    return GameRound(
-      map['complete'],
-    );
+  factory GameRound.fromJson(Map<String, dynamic> map) {
+    return GameRound(map['complete']);
   }
 }

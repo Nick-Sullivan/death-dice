@@ -20,7 +20,7 @@ import '../model/account.dart';
 final getIt = GetIt.instance;
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({Key? key}) : super(key: key);
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -30,8 +30,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final DatabaseInteractor database = getIt<DatabaseInteractor>();
   final WebsocketInteractor websocket = getIt<WebsocketInteractor>();
   final AnalyticsInteractor analytics = getIt<AnalyticsInteractor>();
-  final AssetImage background =
-      const AssetImage("assets/images/can-in-forest.jpg");
+  final AssetImage background = const AssetImage(
+    "assets/images/can-in-forest.jpg",
+  );
   final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   late final TextEditingController nameController;
   late final TextEditingController gameCodeController;
@@ -85,13 +86,16 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Container(
         constraints: const BoxConstraints.expand(),
         decoration: BoxDecoration(
-            image: DecorationImage(
-          alignment: Alignment.bottomCenter,
-          colorFilter: ColorFilter.mode(
-              Colors.black.withOpacity(0.5), BlendMode.dstATop),
-          fit: BoxFit.cover,
-          image: background,
-        )),
+          image: DecorationImage(
+            alignment: Alignment.bottomCenter,
+            colorFilter: ColorFilter.mode(
+              Colors.black.withValues(alpha: 0.5),
+              BlendMode.dstATop,
+            ),
+            fit: BoxFit.cover,
+            image: background,
+          ),
+        ),
         child: SingleChildScrollView(
           child: Column(
             children: <Widget>[
@@ -101,7 +105,11 @@ class _HomeScreenState extends State<HomeScreen> {
               // ),
               Padding(
                 padding: const EdgeInsets.only(
-                    top: 30, left: 15, right: 15, bottom: 30),
+                  top: 30,
+                  left: 15,
+                  right: 15,
+                  bottom: 30,
+                ),
                 child: buildName(),
               ),
               Padding(
@@ -127,53 +135,55 @@ class _HomeScreenState extends State<HomeScreen> {
         PopupMenuButton(
           itemBuilder: (_) {
             var popMenus = [
-              const PopupMenuItem(
-                value: 0,
-                child: Text("Account"),
-              ),
-              const PopupMenuItem(
-                value: 1,
-                child: Text("Rules"),
-              ),
-              const PopupMenuItem(
-                value: 2,
-                child: Text("Log out"),
-              ),
+              const PopupMenuItem(value: 0, child: Text("Account")),
+              const PopupMenuItem(value: 1, child: Text("Rules")),
+              const PopupMenuItem(value: 2, child: Text("Log out")),
             ];
             if (account.email == adminEmail) {
-              popMenus.add(const PopupMenuItem(
-                value: 3,
-                child: Text("Admin settings"),
-              ));
+              popMenus.add(
+                const PopupMenuItem(value: 3, child: Text("Admin settings")),
+              );
             }
-            var isJudgingEnabled = (account.email == adminEmail &&
+            var isJudgingEnabled =
+                (account.email == adminEmail &&
                     adminConfig?.isNickQuestJudge == true) ||
                 (account.email == mattsEmail &&
                     adminConfig?.isMattQuestJudge == true);
             if (isJudgingEnabled) {
-              popMenus.add(PopupMenuItem(
-                value: 4,
-                child: Text("Quest judging",
+              popMenus.add(
+                PopupMenuItem(
+                  value: 4,
+                  child: Text(
+                    "Quest judging",
                     style: TextStyle(
-                        color: Colors.blue.shade400,
-                        fontWeight: FontWeight.bold)),
-              ));
+                      color: Colors.blue.shade400,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              );
             }
 
-            var isQuestingEnabled = (account.email == adminEmail &&
+            var isQuestingEnabled =
+                (account.email == adminEmail &&
                     adminConfig?.isNickQuestTarget == true) ||
                 (account.email == mattsEmail &&
                     adminConfig?.isMattQuestTarget == true) ||
                 (account.email == angusesEmail &&
                     adminConfig?.isAngusQuestTarget == true);
             if (isQuestingEnabled) {
-              popMenus.add(PopupMenuItem(
-                value: 5,
-                child: Text("Quests",
+              popMenus.add(
+                PopupMenuItem(
+                  value: 5,
+                  child: Text(
+                    "Quests",
                     style: TextStyle(
-                        color: Colors.red.shade400,
-                        fontWeight: FontWeight.bold)),
-              ));
+                      color: Colors.red.shade400,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              );
             }
 
             return popMenus;
@@ -181,42 +191,56 @@ class _HomeScreenState extends State<HomeScreen> {
           onSelected: ((value) {
             if (value == 0) {
               Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => AccountScreen(
-                          accountId: account.id, username: username)));
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      AccountScreen(accountId: account.id, username: username),
+                ),
+              );
             }
             if (value == 1) {
-              Navigator.push(context,
-                  MaterialPageRoute(builder: (context) => RuleScreen()));
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => RuleScreen()),
+              );
             }
             if (value == 2) {
               database.delete(usernameKey);
               database.delete(passwordKey);
               database.delete(accountIdKey);
-              Navigator.pushReplacement(context,
-                  MaterialPageRoute(builder: (context) => const LogInScreen()));
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (context) => const LogInScreen()),
+              );
             }
             if (value == 3) {
               Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => AdminScreen(
-                          accountId: account.id, username: username)));
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      AdminScreen(accountId: account.id, username: username),
+                ),
+              );
             }
             if (value == 4) {
               Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => QuestJudgingScreen(
-                          accountId: account.id, username: username)));
+                context,
+                MaterialPageRoute(
+                  builder: (context) => QuestJudgingScreen(
+                    accountId: account.id,
+                    username: username,
+                  ),
+                ),
+              );
             }
             if (value == 5) {
               Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => QuestScreen(
-                          accountId: account.id, username: username)));
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      QuestScreen(accountId: account.id, username: username),
+                ),
+              );
             }
           }),
         ),
@@ -228,13 +252,7 @@ class _HomeScreenState extends State<HomeScreen> {
     var image = isLoading
         ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
         : Image(image: canLogo);
-    return Center(
-      child: SizedBox(
-        width: 150,
-        height: 100,
-        child: image,
-      ),
-    );
+    return Center(child: SizedBox(width: 150, height: 100, child: image));
   }
 
   Widget buildName() {
@@ -278,40 +296,42 @@ class _HomeScreenState extends State<HomeScreen> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Expanded(
-            flex: 1,
-            child: TextField(
-              controller: gameCodeController,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelStyle: TextStyle(color: Colors.black),
-                labelText: 'Game code',
-                fillColor: Color(0xaabebfc3),
-                filled: true,
-              ),
-              enabled: !isLoading,
-            )),
+          flex: 1,
+          child: TextField(
+            controller: gameCodeController,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              labelStyle: TextStyle(color: Colors.black),
+              labelText: 'Game code',
+              fillColor: Color(0xaabebfc3),
+              filled: true,
+            ),
+            enabled: !isLoading,
+          ),
+        ),
         Expanded(
-            flex: 1,
-            child: Container(
-              height: 50,
-              width: 250,
-              decoration: BoxDecoration(
-                color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-                borderRadius: BorderRadius.circular(20),
+          flex: 1,
+          child: Container(
+            height: 50,
+            width: 250,
+            decoration: BoxDecoration(
+              color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: TextButton(
+              onPressed: isLoading
+                  ? null
+                  : () async {
+                      setState(() => isLoading = true);
+                      joinGame();
+                    },
+              child: const Text(
+                'Join',
+                style: TextStyle(color: Colors.white, fontSize: 25),
               ),
-              child: TextButton(
-                onPressed: isLoading
-                    ? null
-                    : () async {
-                        setState(() => isLoading = true);
-                        joinGame();
-                      },
-                child: const Text(
-                  'Join',
-                  style: TextStyle(color: Colors.white, fontSize: 25),
-                ),
-              ),
-            ))
+            ),
+          ),
+        ),
       ],
     );
   }

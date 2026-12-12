@@ -11,7 +11,7 @@ import 'package:get_it/get_it.dart';
 final getIt = GetIt.instance;
 
 class LoginLoadingScreen extends StatefulWidget {
-  const LoginLoadingScreen({Key? key}) : super(key: key);
+  const LoginLoadingScreen({super.key});
 
   @override
   State<LoginLoadingScreen> createState() => _LoginLoadingScreenState();
@@ -31,6 +31,7 @@ class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
     await cognito.init();
     await database.init();
     var screen = await isLoggedIn() ? const HomeScreen() : const LogInScreen();
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (context) => screen),
@@ -39,9 +40,7 @@ class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: buildLogo(),
-    );
+    return Scaffold(body: buildLogo());
   }
 
   Widget buildLogo() {
@@ -67,8 +66,10 @@ class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
       await database.write(accountIdKey, account.id);
       await database.write(accountEmailKey, account.email);
     } on CognitoUserException catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message ?? "")));
+      if (!mounted) return false;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? "")));
       return false;
     }
     return true;
@@ -78,10 +79,7 @@ class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
 class LogInScreen extends StatefulWidget {
   final String? initialEmail;
 
-  const LogInScreen({
-    super.key,
-    this.initialEmail,
-  });
+  const LogInScreen({super.key, this.initialEmail});
 
   @override
   State<LogInScreen> createState() => _LogInScreenState();
@@ -126,7 +124,11 @@ class _LogInScreenState extends State<LogInScreen> {
             ),
             Padding(
               padding: const EdgeInsets.only(
-                  left: 15.0, right: 15.0, top: 15, bottom: 0),
+                left: 15.0,
+                right: 15.0,
+                top: 15,
+                bottom: 0,
+              ),
               child: buildPassword(),
             ),
             buildForgotPassword(),
@@ -142,13 +144,7 @@ class _LogInScreenState extends State<LogInScreen> {
     var image = isLoading
         ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
         : Image(image: canLogo);
-    return Center(
-      child: SizedBox(
-        width: 200,
-        height: 150,
-        child: image,
-      ),
-    );
+    return Center(child: SizedBox(width: 200, height: 150, child: image));
   }
 
   Widget buildEmail() {
@@ -182,7 +178,8 @@ class _LogInScreenState extends State<LogInScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                    builder: (context) => const ForgotPasswordScreen()),
+                  builder: (context) => const ForgotPasswordScreen(),
+                ),
               );
             },
       child: Text(
@@ -248,15 +245,19 @@ class _LogInScreenState extends State<LogInScreen> {
   Future<bool> logIn() async {
     try {
       var account = await cognito.authenticate(
-          emailController.text, passwordController.text);
+        emailController.text,
+        passwordController.text,
+      );
       await database.write(usernameKey, emailController.text);
       await database.write(passwordKey, passwordController.text);
       await database.write(accountIdKey, account.id);
       await database.write(accountEmailKey, account.email);
       return true;
     } on CognitoUserException catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message ?? "Error")));
+      if (!mounted) return false;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message ?? "Error")));
       return false;
     }
   }

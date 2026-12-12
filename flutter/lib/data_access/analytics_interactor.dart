@@ -33,9 +33,7 @@ class AnalyticsInteractor {
         'Content-Type': 'application/json; charset=UTF-8',
         'Authorization': token,
       },
-      body: jsonEncode(<String, String>{
-        'account_id': accountId,
-      }),
+      body: jsonEncode(<String, String>{'account_id': accountId}),
     );
 
     if (response.statusCode == 200) {
@@ -83,22 +81,22 @@ class AnalyticsInteractor {
         'hasRandomBeenTongued': adminConfig.hasRandomBeenTongued.toString(),
         'hasWestEndBeenOrdered': adminConfig.hasWestEndBeenOrdered.toString(),
         'hasTantrumBeenThrown': adminConfig.hasTantrumBeenThrown.toString(),
-        'hasElectricityBillCalled':
-            adminConfig.hasElectricityBillCalled.toString(),
+        'hasElectricityBillCalled': adminConfig.hasElectricityBillCalled
+            .toString(),
         'isStrangerFoiledAgain': adminConfig.isStrangerFoiledAgain.toString(),
         'hasBupBeenDowed': adminConfig.hasBupBeenDowed.toString(),
-        'hasVenuePlayedSteelPanther':
-            adminConfig.hasVenuePlayedSteelPanther.toString(),
-        'hasHalfTimeSpeechInspired':
-            adminConfig.hasHalfTimeSpeechInspired.toString(),
+        'hasVenuePlayedSteelPanther': adminConfig.hasVenuePlayedSteelPanther
+            .toString(),
+        'hasHalfTimeSpeechInspired': adminConfig.hasHalfTimeSpeechInspired
+            .toString(),
         'isCrevatteWorn': adminConfig.isCrevatteWorn.toString(),
         'isFingerRinged': adminConfig.isFingerRinged.toString(),
         'areSexyClownsReal': adminConfig.areSexyClownsReal.toString(),
         'isMagicGathered': adminConfig.isMagicGathered.toString(),
         'isHotSauceConsumed': adminConfig.isHotSauceConsumed.toString(),
         'isArmpitFarted': adminConfig.isArmpitFarted.toString(),
-        'isChronicRhinitusTreated':
-            adminConfig.isChronicRhinitusTreated.toString(),
+        'isChronicRhinitusTreated': adminConfig.isChronicRhinitusTreated
+            .toString(),
         'isCatchupOrganised': adminConfig.isCatchupOrganised.toString(),
         'isMagicMikeRecreated': adminConfig.isMagicMikeRecreated.toString(),
         'isHotDogEaten': adminConfig.isHotDogEaten.toString(),

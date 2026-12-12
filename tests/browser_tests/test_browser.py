@@ -9,6 +9,7 @@ class GameSession:
     # URL = "http://100percentofthetimehotspaghetti.com/dice.html"
     DEFAULT_TIMEOUT = 180_000  # milliseconds, time before tests fail
     DISCONNECT_TIMEOUT = 60_000  # milliseconds, time before a player is kicked if they disconnect
+    RETRY_TIMEOUT = 15_000  # milliseconds, before retrying a setup step whose response may have been lost
 
     def __init__(self, context: BrowserContext, cookies=None):
         context.clear_cookies()
@@ -40,8 +41,12 @@ class GameSession:
         assert self.roll_dice_btn.is_hidden()
         # assert self.roll_dice_btn.is_disabled()
 
-        self.name_btn.click(trial=True)  # wait for enabled
-        assert self.name_btn.is_enabled()
+        # Right after a fresh deploy, cold Lambdas occasionally drop the first request.
+        # Reloading reconnects and asks for a session again.
+        self._wait_or_retry(
+            wait=lambda timeout: expect(self.name_btn).to_be_enabled(timeout=timeout),
+            retry=self.page.reload,
+        )
 
     def set_name(self, name):
         self.name_form.fill(name)
@@ -49,7 +54,11 @@ class GameSession:
         assert self.name_btn.is_disabled()
         assert self.name_form.is_disabled()
 
-        self.create_btn.click(trial=True)  # wait for enabled
+        # Resending the nickname is idempotent, so it's safe if the first reply was just slow
+        self._wait_or_retry(
+            wait=lambda timeout: expect(self.create_btn).to_be_visible(timeout=timeout),
+            retry=lambda: self.page.evaluate("setNickname()"),
+        )
         assert self.name_btn.is_hidden()
         assert self.name_form.is_hidden()
         assert self.create_btn.is_visible()
@@ -89,6 +98,17 @@ class GameSession:
         assert self.new_round_btn.is_enabled()
         assert self.roll_dice_btn.is_visible()
         assert self.roll_dice_btn.is_disabled()
+
+    def _wait_or_retry(self, wait, retry, attempts=3):
+        """Wait for a condition, re-running a step whose response may have been lost"""
+        for attempt in range(attempts):
+            try:
+                wait(self.RETRY_TIMEOUT)
+                return
+            except AssertionError:
+                if attempt == attempts - 1:
+                    raise
+                retry()
 
     def get_game_code(self):
         return self.page.locator("#textGameId").inner_text()

@@ -7,7 +7,7 @@ Multiplayer drinking dice game. Rules are in README.md.
   - Code flow: `handler/handler.py` → `layer/python/api/` → `mediator.py` (mediatr + opyoid DI) → `domain_services/command_handlers/`.
   - `infrastructure/{cloud,local}` hold two implementations of the store interfaces. `IS_LOCAL=True` selects the in-memory ones, which is what the tests use.
   - Game rules live in `command_handlers/game_engine/`.
-- `lambda/history/` runs SQS → S3 history ETL. `lambda/analytics/` runs Athena stats and the config API.
+- `lambda/history/` runs SQS → S3 history ETL. `lambda/analytics/` computes per-account stats with Athena and serves them through the `/statistics` API. After an environment rebuild the stats cache is empty: refill it with `mise run analytics:backfill <env>`.
 - `flutter/` is the mobile client: Cognito login, admin and quest screens. It's built with Flutter 3.32.8 from mise. Dart 3 treats pubspec's `sdk: <3.0.0` as `<4.0.0`.
 - `website/` is the original jQuery client, which terraform deploys to S3.
 - Both clients speak the same websocket protocol. A protocol change has to be made in both.

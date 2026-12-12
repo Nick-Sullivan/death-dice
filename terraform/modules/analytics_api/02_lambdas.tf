@@ -11,26 +11,6 @@ locals {
         "RESULT_CACHE_TABLE_NAME" : var.dynamodb_table_name,
       }
     },
-    "GetConfig" = {
-      name     = "${var.prefix}-GetConfig"
-      filename = "get_config"
-      handler  = "get_config.get_config"
-      route    = "$get_config"
-      role     = aws_iam_role.read_config.arn
-      variables = {
-        "RESULT_CONFIG_TABLE_NAME" : var.dynamodb_table_config_name,
-      }
-    },
-    "SetConfig" = {
-      name     = "${var.prefix}-SetConfig"
-      filename = "set_config"
-      handler  = "set_config.set_config"
-      route    = "$set_config"
-      role     = aws_iam_role.write_config.arn
-      variables = {
-        "RESULT_CONFIG_TABLE_NAME" : var.dynamodb_table_config_name,
-      }
-    },
   }
 }
 
@@ -53,7 +33,7 @@ resource "aws_lambda_function" "all" {
   runtime          = "python3.12"
   timeout          = 10
   source_code_hash = data.archive_file.all[each.key].output_base64sha256
-  depends_on       = [aws_cloudwatch_log_group.all, aws_iam_role_policy.read_cache, aws_iam_role_policy.read_config, aws_iam_role_policy.write_config]
+  depends_on       = [aws_cloudwatch_log_group.all, aws_iam_role_policy.read_cache]
   environment {
     variables = each.value.variables
   }
@@ -83,28 +63,6 @@ data "aws_iam_policy_document" "read_cache" {
   }
 }
 
-data "aws_iam_policy_document" "read_config" {
-  statement {
-    actions = [
-      "dynamodb:Query",
-      "dynamodb:Scan",
-    ]
-    effect    = "Allow"
-    resources = [var.dynamodb_table_config_arn]
-  }
-}
-
-data "aws_iam_policy_document" "write_config" {
-  statement {
-    actions = [
-      "dynamodb:PutItem",
-      "dynamodb:UpdateItem",
-    ]
-    effect    = "Allow"
-    resources = [var.dynamodb_table_config_arn]
-  }
-}
-
 data "aws_iam_policy_document" "logging" {
   # Write to the terraform-managed log group only. Deliberately no logs:CreateLogGroup,
   # so a late invocation can't recreate a log group after terraform destroys it.
@@ -129,38 +87,6 @@ resource "aws_iam_role_policy" "read_cache" {
   }
   name   = each.key
   role   = aws_iam_role.read_cache.id
-  policy = each.value
-}
-
-resource "aws_iam_role" "read_config" {
-  name               = "${var.prefix}-ReadConfig"
-  description        = "Allows Lambda to read config in DynamoDB"
-  assume_role_policy = data.aws_iam_policy_document.assume_role.json
-}
-
-resource "aws_iam_role_policy" "read_config" {
-  for_each = {
-    Logging    = data.aws_iam_policy_document.logging["GetConfig"].json
-    ReadConfig = data.aws_iam_policy_document.read_config.json
-  }
-  name   = each.key
-  role   = aws_iam_role.read_config.id
-  policy = each.value
-}
-
-resource "aws_iam_role" "write_config" {
-  name               = "${var.prefix}-WriteConfig"
-  description        = "Allows Lambda to write config in DynamoDB"
-  assume_role_policy = data.aws_iam_policy_document.assume_role.json
-}
-
-resource "aws_iam_role_policy" "write_config" {
-  for_each = {
-    Logging     = data.aws_iam_policy_document.logging["SetConfig"].json
-    WriteConfig = data.aws_iam_policy_document.write_config.json
-  }
-  name   = each.key
-  role   = aws_iam_role.write_config.id
   policy = each.value
 }
 

@@ -1,16 +1,12 @@
 import 'package:death_dice/data_access/analytics_interactor.dart';
 import 'package:death_dice/data_access/database_interactor.dart';
 import 'package:death_dice/data_access/websocket_interactor.dart';
-import 'package:death_dice/model/admin_config.dart';
 import "dart:math";
 import 'package:death_dice/model/constants.dart';
 import 'package:death_dice/model/game_state.dart';
 import 'package:death_dice/screens/account_screen.dart';
-import 'package:death_dice/screens/admin_screen.dart';
 import 'package:death_dice/screens/game_screen.dart';
 import 'package:death_dice/screens/log_in_screen.dart';
-import 'package:death_dice/screens/quest_judging_screen.dart';
-import 'package:death_dice/screens/quest_screen.dart';
 import 'package:death_dice/screens/rule_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
@@ -38,7 +34,6 @@ class _HomeScreenState extends State<HomeScreen> {
   late final TextEditingController gameCodeController;
   late final String username;
   late final Account account;
-  AdminConfig? adminConfig;
   bool isLoading = true;
   String playerId = "default";
 
@@ -59,10 +54,6 @@ class _HomeScreenState extends State<HomeScreen> {
         .then((_) => websocket.init())
         .then((_) => connect())
         .then((_) => analytics.init())
-        .then((_) => analytics.getConfig(username))
-        .then((config) {
-          adminConfig = config;
-        })
         .then((_) => isLoading = false)
         .then((_) => setState(() {}));
     super.initState();
@@ -139,53 +130,6 @@ class _HomeScreenState extends State<HomeScreen> {
               const PopupMenuItem(value: 1, child: Text("Rules")),
               const PopupMenuItem(value: 2, child: Text("Log out")),
             ];
-            if (account.email == adminEmail) {
-              popMenus.add(
-                const PopupMenuItem(value: 3, child: Text("Admin settings")),
-              );
-            }
-            var isJudgingEnabled =
-                (account.email == adminEmail &&
-                    adminConfig?.isNickQuestJudge == true) ||
-                (account.email == mattsEmail &&
-                    adminConfig?.isMattQuestJudge == true);
-            if (isJudgingEnabled) {
-              popMenus.add(
-                PopupMenuItem(
-                  value: 4,
-                  child: Text(
-                    "Quest judging",
-                    style: TextStyle(
-                      color: Colors.blue.shade400,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              );
-            }
-
-            var isQuestingEnabled =
-                (account.email == adminEmail &&
-                    adminConfig?.isNickQuestTarget == true) ||
-                (account.email == mattsEmail &&
-                    adminConfig?.isMattQuestTarget == true) ||
-                (account.email == angusesEmail &&
-                    adminConfig?.isAngusQuestTarget == true);
-            if (isQuestingEnabled) {
-              popMenus.add(
-                PopupMenuItem(
-                  value: 5,
-                  child: Text(
-                    "Quests",
-                    style: TextStyle(
-                      color: Colors.red.shade400,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              );
-            }
-
             return popMenus;
           },
           onSelected: ((value) {
@@ -211,35 +155,6 @@ class _HomeScreenState extends State<HomeScreen> {
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(builder: (context) => const LogInScreen()),
-              );
-            }
-            if (value == 3) {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) =>
-                      AdminScreen(accountId: account.id, username: username),
-                ),
-              );
-            }
-            if (value == 4) {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => QuestJudgingScreen(
-                    accountId: account.id,
-                    username: username,
-                  ),
-                ),
-              );
-            }
-            if (value == 5) {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) =>
-                      QuestScreen(accountId: account.id, username: username),
-                ),
               );
             }
           }),

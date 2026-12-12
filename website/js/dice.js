@@ -578,7 +578,7 @@ function _createPlayerCard(player) {
     <div class="card rounded d-flex align-items-stretch" id="${cardId}Panel" style="background-color:${backgroundColor}">
       <div class="card-body px-3 py-2">
         <div class="card-title h4">
-          <span class="font-weight-bold${pendingHtml}">${player.nickname} ${winCountHtml}</span>
+          <span class="font-weight-bold${pendingHtml}">${escapeHtml(player.nickname)} ${winCountHtml}</span>
           <span class="float-right${pendingHtml}">${resultHtml}</span>
         </div>
         <div class="d-flex flex-row">
@@ -591,6 +591,16 @@ function _createPlayerCard(player) {
   `);
   myPanel.appendTo(myCol);
   myCol.appendTo("#gameCardPanel");
+}
+
+// Nicknames come from other players, so they must never be inserted as HTML
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function _cardShouldUpdate(prevPlayer, player, prevRound, round) {

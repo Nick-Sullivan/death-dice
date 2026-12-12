@@ -148,6 +148,15 @@ class GameSession:
         sleep(self.DISCONNECT_TIMEOUT / 1000)
 
 
+def test_nickname_is_shown_as_text(context: BrowserContext):
+    # The server allows '&', so this reaches the page; unescaped it would render as "A&B"
+    session = GameSession(context)
+    session.assert_init()
+    session.set_name("A&amp;B")
+    session.create_game()
+    expect(session.page.locator("#gameCardPanel")).to_contain_text("A&amp;B")
+
+
 def test_snake_eyes(context: BrowserContext):
     session = GameSession(context)
     session.assert_init()

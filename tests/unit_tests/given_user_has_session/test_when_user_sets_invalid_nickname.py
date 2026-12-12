@@ -23,6 +23,11 @@ def test_it_sends_a_notification(case, client_notifier):
         pytest.param('1' * 70, False, id='too long'),
         pytest.param('Mr Eleven', False, id='protected word'),
         pytest.param('Mr Eleven ', False, id='protected word with space'),
+        pytest.param('<script>alert(1)</script>', False, id='html script tag'),
+        pytest.param('<b>x</b>', False, id='html tag'),
+        pytest.param('Rob > Tom', False, id='angle bracket'),
+        pytest.param('Tom & Jerry', True, id='ampersand is fine'),
+        pytest.param("O'Brien", True, id='apostrophe is fine'),
     ],
 )
 def test_is_valid_nickname(name, expected):

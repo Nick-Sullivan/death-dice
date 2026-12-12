@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from domain_models import WebsocketConnectionItem
+from domain_models import WebsocketConnectionItem, public_player_id
 from domain_models.commands import MarkSessionAsConnectedCommand, NotifyConnectionsCommand, SetSessionIdCommand
 
 from ...interfaces import IMediator, ITransactionWriter, IWebsocketConnectionStore, SessionNotFoundException
@@ -45,6 +45,9 @@ class SetSessionIdHandler:
     def _send_successful_session_message(self, connection: WebsocketConnectionItem):
         self.mediator.send(
             NotifyConnectionsCommand(
-                connection_ids=[connection.connection_id], action='getSession', data=connection.session_id
+                connection_ids=[connection.connection_id],
+                action='getSession',
+                data=connection.session_id,
+                player_id=public_player_id(connection.session_id),
             )
         )

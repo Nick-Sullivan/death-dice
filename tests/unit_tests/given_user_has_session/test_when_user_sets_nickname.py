@@ -1,5 +1,5 @@
 import pytest
-from domain_models import SessionAction
+from domain_models import SessionAction, public_player_id
 
 
 @pytest.fixture
@@ -19,4 +19,6 @@ def test_it_sends_a_notification(case, client_notifier):
     notifications = [n for n in client_notifier.notifications[case.connection_id] if n['action'] == 'setNickname']
     assert len(notifications) == 1
     assert notifications[0]['data']['nickname'] == case.nickname
-    assert notifications[0]['data']['playerId'] == case.session_id
+    # The public id, never the session id (which would let others impersonate us)
+    assert notifications[0]['data']['playerId'] == public_player_id(case.session_id)
+    assert notifications[0]['data']['playerId'] != case.session_id

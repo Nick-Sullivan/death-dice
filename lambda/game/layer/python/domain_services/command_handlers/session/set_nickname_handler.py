@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from domain_models import SessionAction, SessionItem
+from domain_models import SessionAction, SessionItem, public_player_id
 from domain_models.commands import NotifyConnectionsCommand, SetNicknameCommand
 
 from ...interfaces import IMediator, ISessionStore, ITransactionWriter
@@ -50,7 +50,7 @@ class SetNicknameHandler:
                 action='setNickname',
                 data={
                     'nickname': session.nickname,
-                    'playerId': session.id,
+                    'playerId': public_player_id(session.id),
                 },
             )
         )

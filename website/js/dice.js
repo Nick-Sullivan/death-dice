@@ -1,5 +1,6 @@
 var socket;
-var playerId;
+var sessionId; // secret: resumes our session (cookie, setSession). Never shown to others
+var playerId; // public: how we appear in the game state
 var prevState = { players: [] };
 var cardIdCounter = 0;
 var playerIdToCardId = {};
@@ -139,9 +140,10 @@ function getSession() {
 }
 
 function getSessionCallback(response) {
-  playerId = response["data"];
-  console.log(`Received session ID: ${playerId}`);
-  setCookie("playerId", playerId);
+  sessionId = response["data"];
+  playerId = response["playerId"] || sessionId; // older servers used the session id
+  console.log("Received session");
+  setCookie("playerId", sessionId); // cookie name kept so saved sessions still resume
   document.getElementById("btnSetNickname").disabled = false;
 }
 
@@ -169,7 +171,7 @@ function setNickname() {
     action: "setNickname",
     data: {
       nickname: document.getElementById("textSetNickname").value,
-      sessionId: playerId,
+      sessionId: sessionId,
     },
   };
 
@@ -200,7 +202,7 @@ function createGame() {
   var message = {
     action: "createGame",
     data: {
-      sessionId: playerId,
+      sessionId: sessionId,
     },
   };
 
@@ -216,7 +218,7 @@ function joinGame() {
     action: "joinGame",
     data: {
       gameId: document.getElementById("textJoinGame").value,
-      sessionId: playerId,
+      sessionId: sessionId,
     },
   };
 
@@ -246,7 +248,7 @@ function newRound() {
   var message = {
     action: "newRound",
     data: {
-      sessionId: playerId,
+      sessionId: sessionId,
     },
   };
 
@@ -337,7 +339,7 @@ function rollDice() {
   var message = {
     action: "rollDice",
     data: {
-      sessionId: playerId,
+      sessionId: sessionId,
     },
   };
 
@@ -372,7 +374,7 @@ function _startSpectating() {
   var message = {
     action: "startSpectating",
     data: {
-      sessionId: playerId,
+      sessionId: sessionId,
     },
   };
 
@@ -383,7 +385,7 @@ function _stopSpectating() {
   var message = {
     action: "stopSpectating",
     data: {
-      sessionId: playerId,
+      sessionId: sessionId,
     },
   };
 

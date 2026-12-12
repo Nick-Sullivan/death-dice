@@ -1,5 +1,6 @@
 """Models representing items stored in the Connection database"""
 
+import hashlib
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -53,3 +54,12 @@ class SessionItem:
         item_dict['modified_at'] = parser.parse(item_dict['modified_at']).replace(tzinfo=timezone.utc)
 
         return SessionItem(**item_dict)
+
+
+def public_player_id(session_id: str) -> str:
+    """How a player appears to everyone else.
+
+    The session id is a secret (it resumes the session), so it must never be broadcast. This is a
+    one-way hash of it: stable for the session, but useless for impersonating anyone.
+    """
+    return hashlib.sha256(session_id.encode()).hexdigest()[:16]

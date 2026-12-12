@@ -17,5 +17,7 @@ class NotifyConnectionsHandler:
             message['data'] = command.data
         if command.error:
             message['error'] = command.error
+        if command.player_id:
+            message['playerId'] = command.player_id
 
         self.client_notifier.send_notification(command.connection_ids, message)

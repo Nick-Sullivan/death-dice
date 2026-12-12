@@ -1,4 +1,5 @@
 import pytest
+from domain_models import public_player_id
 
 
 @pytest.fixture
@@ -21,3 +22,9 @@ def test_it_sends_a_notification(case, client_notifier):
     actions = [n['action'] for n in client_notifier.notifications[case.connection_id]]
     assert 'getSession' in actions
     assert len(actions) == 1
+
+
+def test_it_tells_the_client_its_secret_and_public_ids(case, client_notifier):
+    reply = client_notifier.notifications[case.connection_id][0]
+    assert reply['data'] == case.session_id
+    assert reply['playerId'] == public_player_id(case.session_id)

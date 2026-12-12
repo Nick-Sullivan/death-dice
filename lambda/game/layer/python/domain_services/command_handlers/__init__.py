@@ -23,5 +23,6 @@ from .websocket.create_connection_handler import *
 from .websocket.create_session_id_handler import *
 from .websocket.destroy_connection_handler import *
 from .websocket.get_session_id_handler import *
+from .websocket.lookup_session_id_handler import *
 from .websocket.notify_connections_handler import *
 from .websocket.set_session_id_handler import *

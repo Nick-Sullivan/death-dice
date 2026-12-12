@@ -30,7 +30,7 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - Game lambda code uses 2-space indents in models and 4-space indents elsewhere. Match the file you're editing.
 - New behaviour = a new Command in `domain_models/commands.py`, a Handler, and registration in `mediator.py` (the handler list).
 - Tests follow `given_<state>/test_when_<action>.py`.
-- `player.id` == session id. `game.mr_eleven` stores a player id, not a nickname.
+- Internally `player.id` == session id, and `game.mr_eleven` stores a player id, not a nickname. Session ids are **secret**: clients only ever see `public_player_id(session_id)` (`domain_models/session.py`). Requests act on the session bound to the websocket connection (`api/session.py`), never on a `sessionId` in the body. `setSession` is the only exception.
 - Nicknames in `DecideDiceValuesHandler.SPECIAL_NAMES` get rigged dice, only where `RIGGED_DICE_ENABLED=true` (stage and unit tests).
 
 ## Releases

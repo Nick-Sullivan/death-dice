@@ -26,6 +26,13 @@ class GetSessionIdCommand:
 
 
 @dataclass
+class LookupSessionIdCommand:
+    """Which session a websocket connection belongs to (None if it has none). No reply is sent."""
+
+    connection_id: str
+
+
+@dataclass
 class CreateSessionCommand:
     connection_id: str
     transaction: ITransaction
@@ -48,6 +55,7 @@ class NotifyConnectionsCommand:
     action: str
     data: str = None
     error: str = None
+    player_id: str = None  # the recipient's public id, sent as a top-level 'playerId'
 
 
 @dataclass

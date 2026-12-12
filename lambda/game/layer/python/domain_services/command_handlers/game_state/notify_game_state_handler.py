@@ -1,6 +1,7 @@
 import json
 from dataclasses import dataclass
 
+from domain_models import public_player_id
 from domain_models.commands import NotifyGameStateCommand, NotifySessionsCommand
 
 from ...interfaces import IClientNotifier, IMediator
@@ -18,7 +19,8 @@ class NotifyGameStateHandler:
         player_output = []
         for player in game.players:
             entry = {
-                'id': player.id,
+                # Public ids only: session ids are secrets that would let others act as this player
+                'id': public_player_id(player.id),
                 'nickname': 'Mr Eleven' if player.id == game.mr_eleven else player.nickname,
                 'turnFinished': player.finished,
                 'winCount': player.win_counter,
@@ -43,7 +45,7 @@ class NotifyGameStateHandler:
         spectator_output = []
         for spectator in game.spectators:
             entry = {
-                'id': spectator.id,
+                'id': public_player_id(spectator.id),
                 'nickname': 'Mr Eleven' if spectator.id == game.mr_eleven else spectator.nickname,
             }
             spectator_output.append(entry)

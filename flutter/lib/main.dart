@@ -31,10 +31,10 @@ class MyApp extends StatelessWidget {
       },
       initialRoute: '/login',
       theme: ThemeData(
-        backgroundColor: Colors.grey[200],
+        scaffoldBackgroundColor: Colors.grey[200],
         primaryColor: primaryColor,
         textTheme: const TextTheme(
-          bodyText2: TextStyle(
+          bodyMedium: TextStyle(
             fontSize: 18,
           )
         ),

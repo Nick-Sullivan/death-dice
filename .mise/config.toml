@@ -3,6 +3,7 @@ python = "3.12"
 uv = "latest"
 terraform = "1.15.5"
 flutter = "3.32.8-stable" # matches the Windows install used until now
+java = "17" # Android builds need a JDK with javac; matches CI (temurin 17)
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -82,6 +83,11 @@ terraform -chdir=$dir init && terraform -chdir=$dir destroy
 description = "Fetch Flutter packages"
 dir = "flutter"
 run = "flutter pub get"
+
+[tasks."flutter:test"]
+description = "Run the Flutter app's tests (CI runs these before every release)"
+dir = "flutter"
+run = "flutter test"
 
 [tasks."flutter:run"]
 description = "Run the Flutter app"

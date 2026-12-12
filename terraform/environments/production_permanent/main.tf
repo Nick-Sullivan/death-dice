@@ -18,6 +18,8 @@ locals {
   prefix            = "DeathDice"
   prefix_lower      = "death-dice"
   auth_callback_url = "http://localhost:5500/website/"
+  github_repository = "Nick-Sullivan/death-dice"
+  flutter_env_param = "/DeathDice/Production/FlutterEnv" # written by the production stack
   tags = {
     Project = "Death Dice Permanent"
   }
@@ -99,4 +101,55 @@ resource "aws_cognito_user_pool_client" "users" {
   allowed_oauth_scopes                 = ["email", "openid"]
   supported_identity_providers         = ["COGNITO"]
   id_token_validity                    = 24 # hours
+}
+
+// GitHub Actions: lets the Flutter release workflow read the app's production config without
+// stored AWS keys. The OIDC provider is one per AWS account, so it lives here (never destroyed).
+
+data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
+
+resource "aws_iam_openid_connect_provider" "github" {
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+}
+
+data "aws_iam_policy_document" "github_flutter_release_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      # Only workflows running on main (pushes and manual runs) can assume it
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${local.github_repository}:ref:refs/heads/main"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "github_flutter_release" {
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter${local.flutter_env_param}"]
+  }
+}
+
+resource "aws_iam_role" "github_flutter_release" {
+  name               = "${local.prefix}GithubFlutterRelease"
+  description        = "Assumed by the death-dice Flutter release workflow to read the app config"
+  assume_role_policy = data.aws_iam_policy_document.github_flutter_release_assume.json
+}
+
+resource "aws_iam_role_policy" "github_flutter_release" {
+  name   = "ReadFlutterEnv"
+  role   = aws_iam_role.github_flutter_release.id
+  policy = data.aws_iam_policy_document.github_flutter_release.json
 }

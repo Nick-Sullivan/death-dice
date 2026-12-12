@@ -1,4 +1,4 @@
-package com.example.death_dice
+package com.death_dice
 
 import io.flutter.embedding.android.FlutterActivity
 

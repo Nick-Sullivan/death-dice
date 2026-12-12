@@ -8,6 +8,11 @@ output "client_id" {
   value       = aws_cognito_user_pool_client.users.id
 }
 
+output "github_flutter_release_role_arn" {
+  description = "Set as the AWS_FLUTTER_RELEASE_ROLE_ARN variable in the GitHub repo"
+  value       = aws_iam_role.github_flutter_release.arn
+}
+
 // Write out variables for use in other terraforms
 
 resource "local_file" "terraform" {

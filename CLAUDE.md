@@ -23,7 +23,7 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - `lint` / `fmt`: ruff.
 - `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments. Both reinstall the Lambda libs first.
 - `tf:destroy <stage|production>`: destroys the main stack only. It has no `--permanent` option, by design.
-- `flutter:get` / `flutter:run`.
+- `flutter:get` / `flutter:run` / `flutter:test`.
 - `.env` is loaded by mise and VS Code. It sets PYTHONPATH and the stage AWS names used by local scripts.
 
 ## Conventions
@@ -31,7 +31,11 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - New behaviour = a new Command in `domain_models/commands.py`, a Handler, and registration in `mediator.py` (the handler list).
 - Tests follow `given_<state>/test_when_<action>.py`.
 - `player.id` == session id. `game.mr_eleven` stores a player id, not a nickname.
-- Nicknames in `DecideDiceValuesHandler.SPECIAL_NAMES` get rigged dice for tests.
+- Nicknames in `DecideDiceValuesHandler.SPECIAL_NAMES` get rigged dice, only where `RIGGED_DICE_ENABLED=true` (stage and unit tests).
+
+## Releases
+- Flutter app: every push to `main` that touches `flutter/` ships to the Play internal track (`.github/workflows/flutter-release.yml`). Versions are automatic, so never bump `pubspec.yaml`. CI runs `flutter test` first, so keep it green. Production is a manual "Run workflow". CI reads `flutter/.env` from the SSM parameter that the production terraform writes.
+- Never change the Android `applicationId` (`com.death_dice`). Play would treat it as a new app.
 
 ## Never without asking
 `terraform apply`/`destroy`, anything that touches AWS, committing `.env` files, or creating branches or committing anything.

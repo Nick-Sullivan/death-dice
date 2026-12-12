@@ -43,7 +43,6 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).backgroundColor,
       appBar: buildAppBar(),
       body: Container(
         constraints: const BoxConstraints.expand(),

@@ -81,7 +81,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor: Theme.of(context).backgroundColor,
       appBar: buildAppBar(),
       body: Container(
         constraints: const BoxConstraints.expand(),

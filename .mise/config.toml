@@ -31,6 +31,7 @@ description = "Run Playwright browser tests against deployed stage"
 run = "pytest tests/browser_tests -n auto"
 
 [tasks.lint]
+quiet = true
 description = "Lint and check formatting with ruff (same rules as VS Code). --fix to apply fixes"
 usage = 'flag "--fix" help="Apply safe lint fixes and reformat instead of just checking"'
 run = '''
@@ -46,6 +47,7 @@ description = "Sort imports and format with ruff (what VS Code does on organize 
 run = "ruff check --select I --fix && ruff format"
 
 [tasks."tf:plan"]
+quiet = true
 description = "Terraform plan, e.g. mise run tf:plan stage [--permanent]"
 depends = ["deps:lambda"]
 usage = '''
@@ -55,10 +57,12 @@ flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
 run = '''
 dir=terraform/environments/${usage_env}
 if [ "$usage_permanent" = "true" ]; then dir="${dir}_permanent"; fi
+echo "terraform: $dir"
 terraform -chdir=$dir init && terraform -chdir=$dir plan
 '''
 
 [tasks."tf:apply"]
+quiet = true
 description = "Terraform apply, e.g. mise run tf:apply stage [--permanent]"
 depends = ["deps:lambda"]
 usage = '''
@@ -68,14 +72,17 @@ flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
 run = '''
 dir=terraform/environments/${usage_env}
 if [ "$usage_permanent" = "true" ]; then dir="${dir}_permanent"; fi
+echo "terraform: $dir"
 terraform -chdir=$dir init && terraform -chdir=$dir apply
 '''
 
 [tasks."tf:destroy"]
+quiet = true
 description = "Terraform destroy of the main stack, e.g. mise run tf:destroy stage (never touches _permanent)"
 usage = 'arg "<env>" { choices "stage" "production" }'
 run = '''
 dir=terraform/environments/${usage_env}
+echo "terraform: $dir"
 terraform -chdir=$dir init && terraform -chdir=$dir destroy
 '''
 

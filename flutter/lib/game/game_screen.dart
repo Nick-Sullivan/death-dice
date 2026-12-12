@@ -1,7 +1,7 @@
 import 'package:death_dice/app/services_scope.dart';
 import 'package:death_dice/game/game_connection.dart';
-import 'package:death_dice/model/game_state.dart';
-import 'package:death_dice/screens/home_screen.dart';
+import 'package:death_dice/game/game_state.dart';
+import 'package:death_dice/home/home_screen.dart';
 import 'package:flutter/material.dart';
 
 class GameScreen extends StatefulWidget {

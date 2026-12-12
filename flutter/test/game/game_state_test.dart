@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:death_dice/model/game_state.dart';
+import 'package:death_dice/game/game_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A `gameState` message's `data`, shaped like the server's

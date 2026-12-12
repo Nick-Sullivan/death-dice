@@ -3,7 +3,7 @@ import 'dart:collection';
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
 import 'package:death_dice/analytics/analytics_client.dart';
 import 'package:death_dice/config/app_config.dart';
-import 'package:death_dice/model/account.dart';
+import 'package:death_dice/account/account.dart';
 
 /// Accounts and logins, through the Cognito user pool.
 class CognitoClient implements IdTokenSource {

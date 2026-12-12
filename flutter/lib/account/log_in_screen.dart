@@ -1,9 +1,9 @@
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
 import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/app/services_scope.dart';
-import 'package:death_dice/screens/forgot_password_screen.dart';
-import 'package:death_dice/screens/home_screen.dart';
-import 'package:death_dice/screens/sign_up_screen.dart';
+import 'package:death_dice/account/forgot_password_screen.dart';
+import 'package:death_dice/home/home_screen.dart';
+import 'package:death_dice/account/sign_up_screen.dart';
 import 'package:death_dice/storage/keys.dart';
 import 'package:death_dice/storage/local_store.dart';
 import 'package:flutter/material.dart';

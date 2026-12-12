@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:death_dice/config/app_config.dart';
-import 'package:death_dice/model/game_state.dart';
+import 'package:death_dice/game/game_state.dart';
 import 'package:flutter/material.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/io.dart';

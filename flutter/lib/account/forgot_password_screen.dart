@@ -1,6 +1,6 @@
 import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/app/services_scope.dart';
-import 'package:death_dice/screens/log_in_screen.dart';
+import 'package:death_dice/account/log_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
 

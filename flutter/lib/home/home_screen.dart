@@ -1,16 +1,16 @@
 import "dart:math";
 import 'package:death_dice/app/services_scope.dart';
 import 'package:death_dice/game/game_connection.dart';
-import 'package:death_dice/model/game_state.dart';
+import 'package:death_dice/game/game_state.dart';
 import 'package:death_dice/storage/keys.dart';
 import 'package:death_dice/storage/local_store.dart';
-import 'package:death_dice/screens/account_screen.dart';
-import 'package:death_dice/screens/game_screen.dart';
-import 'package:death_dice/screens/log_in_screen.dart';
-import 'package:death_dice/screens/rule_screen.dart';
+import 'package:death_dice/account/account_screen.dart';
+import 'package:death_dice/game/game_screen.dart';
+import 'package:death_dice/account/log_in_screen.dart';
+import 'package:death_dice/game/rule_screen.dart';
 import 'package:flutter/material.dart';
 
-import '../model/account.dart';
+import 'package:death_dice/account/account.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});

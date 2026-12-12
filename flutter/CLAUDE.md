@@ -3,6 +3,19 @@
 The Android client for Death Dice. It speaks the same websocket protocol as `website/`, so a
 protocol change has to be made in the backend, the website and here.
 
+## Layout
+Organised by feature, like the other apps:
+- `main.dart`: async setup. Loads `AppConfig`, opens `LocalStore`, builds the clients and runs the app inside `ServicesScope`.
+- `app/`: `ServicesScope` (the app-wide services; screens read them with `ServicesScope.of(context)`, never a global) and `MyApp` (MaterialApp and theme).
+- `config/`: `AppConfig`, read once from `.env`.
+- `storage/`: `LocalStore` (shared_preferences) and its keys.
+- `account/`: `CognitoClient`, `Account`, and the log-in, sign-up, forgot-password and account screens.
+- `analytics/`: `AnalyticsClient` (injected `http.Client`) and `Statistics`.
+- `game/`: `GameConnection` (injected channel), the game state model, and the game and rule screens.
+- `home/`: `HomeScreen`.
+
+Tests mirror this under `test/`, using fakes: `MockClient` for analytics, and a `StreamChannelController` server for `GameConnection`.
+
 ## UI design
 Design a control before writing it. Words, placement and appearance are the
 feature, not polish.

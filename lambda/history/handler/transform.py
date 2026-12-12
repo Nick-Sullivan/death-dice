@@ -1,9 +1,10 @@
+import io
 import json
 import os
 
-import awswrangler as wr
 import boto3
-import pandas as pd
+import pyarrow.parquet as pq
+from history_schema import to_table
 from sqs_interactor import SqsInteractor
 from transformer import MessageTransformer
 
@@ -11,6 +12,7 @@ session = boto3.Session()
 sqs = SqsInteractor(session.client('sqs'))
 transformer = MessageTransformer()
 event_bridge = session.client('events')
+s3 = session.client('s3')
 
 
 def transform(event, context):
@@ -40,14 +42,13 @@ def transform(event, context):
 
 
 def upload_to_s3(table_name, date_id, events):
-    bucket_name = os.environ['BUCKET_NAME']
     first_modified_at = min([e['modified_at'] for e in events])
-    key = f's3://{bucket_name}/data/table={table_name}/date_id={date_id}/{first_modified_at}.parquet'
+    key = f'data/table={table_name}/date_id={date_id}/{first_modified_at}.parquet'
 
-    wr.s3.to_parquet(
-        df=pd.DataFrame(events),
-        path=key,
-    )
+    # Explicit schema (history_schema), so quiet days can't produce untyped columns Athena rejects
+    buffer = io.BytesIO()
+    pq.write_table(to_table(table_name, events), buffer)
+    s3.put_object(Bucket=os.environ['BUCKET_NAME'], Key=key, Body=buffer.getvalue())
 
 
 def publish_event(date_ids):

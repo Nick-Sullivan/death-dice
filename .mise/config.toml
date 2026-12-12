@@ -86,6 +86,12 @@ echo "terraform: $dir"
 terraform -chdir=$dir init && terraform -chdir=$dir destroy
 '''
 
+[tasks."analytics:backfill"]
+description = "Refill the stats cache from game history, e.g. after an environment rebuild"
+quiet = true
+usage = 'arg "<env>" { choices "stage" "production" }'
+run = "python lambda/analytics/script/invoke_start_query.py --env ${usage_env}"
+
 [tasks."flutter:get"]
 description = "Fetch Flutter packages"
 dir = "flutter"

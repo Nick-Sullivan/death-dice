@@ -56,7 +56,7 @@ resource "aws_lambda_function" "transform" {
     aws_lambda_layer_version.layer.arn,
     "arn:aws:lambda:ap-southeast-2:336392948345:layer:AWSSDKPandas-Python39:2"
   ]
-  depends_on = [aws_cloudwatch_log_group.transform]
+  depends_on = [aws_cloudwatch_log_group.transform, aws_iam_role_policy.transform]
   environment {
     variables = {
       "BUCKET_NAME" : var.s3_name,
@@ -124,23 +124,32 @@ data "aws_iam_policy_document" "put_event" {
   }
 }
 
+data "aws_iam_policy_document" "transform_logging" {
+  # Write to the terraform-managed log group only. Deliberately no logs:CreateLogGroup,
+  # so a late invocation can't recreate a log group after terraform destroys it.
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    effect    = "Allow"
+    resources = ["${aws_cloudwatch_log_group.transform.arn}:*"]
+  }
+}
+
 resource "aws_iam_role" "transform" {
-  name                = "${var.prefix}-LamdbaTransformRole"
-  description         = "Allows Lambda to read from SQS and upload to S3"
-  assume_role_policy  = data.aws_iam_policy_document.lambda_assume_role.json
-  managed_policy_arns = ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-  inline_policy {
-    name   = "ReadSqs"
-    policy = data.aws_iam_policy_document.read_sqs.json
+  name               = "${var.prefix}-LamdbaTransformRole"
+  description        = "Allows Lambda to read from SQS and upload to S3"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+}
+
+resource "aws_iam_role_policy" "transform" {
+  for_each = {
+    Logging  = data.aws_iam_policy_document.transform_logging.json
+    ReadSqs  = data.aws_iam_policy_document.read_sqs.json
+    S3Upload = data.aws_iam_policy_document.upload_to_s3.json
+    PutEvent = data.aws_iam_policy_document.put_event.json
   }
-  inline_policy {
-    name   = "S3Upload"
-    policy = data.aws_iam_policy_document.upload_to_s3.json
-  }
-  inline_policy {
-    name   = "PutEvent"
-    policy = data.aws_iam_policy_document.put_event.json
-  }
+  name   = each.key
+  role   = aws_iam_role.transform.id
+  policy = each.value
 }
 
 

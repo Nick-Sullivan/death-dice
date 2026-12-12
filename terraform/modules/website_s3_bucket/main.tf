@@ -52,7 +52,7 @@ module "template_files" {
   base_dir = var.source_folder
 }
 
-resource "aws_s3_bucket_object" "static_files" {
+resource "aws_s3_object" "static_files" {
   # Loads all files to the s3 bucket, except ones terraform generates (uploaded below)
   for_each     = { for k, v in module.template_files.files : k => v if !contains(keys(var.generated_files), k) }
   bucket       = aws_s3_bucket.bucket.id

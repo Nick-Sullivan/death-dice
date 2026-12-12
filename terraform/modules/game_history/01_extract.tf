@@ -56,7 +56,7 @@ resource "aws_lambda_function" "extract" {
   reserved_concurrent_executions = 1
   layers                         = [aws_lambda_layer_version.layer.arn, ]
   source_code_hash               = data.archive_file.extract.output_base64sha256
-  depends_on                     = [aws_cloudwatch_log_group.extract]
+  depends_on                     = [aws_cloudwatch_log_group.extract, aws_iam_role_policy.extract]
   environment {
     variables = {
       "QUEUE_URL" : aws_sqs_queue.extract.url,
@@ -94,19 +94,31 @@ data "aws_iam_policy_document" "upload_to_sqs" {
   }
 }
 
+data "aws_iam_policy_document" "extract_logging" {
+  # Write to the terraform-managed log group only. Deliberately no logs:CreateLogGroup,
+  # so a late invocation can't recreate a log group after terraform destroys it.
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    effect    = "Allow"
+    resources = ["${aws_cloudwatch_log_group.extract.arn}:*"]
+  }
+}
+
 resource "aws_iam_role" "extract" {
-  name                = "${var.prefix}-LamdbaExtractRole"
-  description         = "Allows Lambda to read from DynamoDB and upload to SQS"
-  assume_role_policy  = data.aws_iam_policy_document.lambda_assume_role.json
-  managed_policy_arns = ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-  inline_policy {
-    name   = "ReadStream"
-    policy = data.aws_iam_policy_document.read_dynamodb.json
+  name               = "${var.prefix}-LamdbaExtractRole"
+  description        = "Allows Lambda to read from DynamoDB and upload to SQS"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
+}
+
+resource "aws_iam_role_policy" "extract" {
+  for_each = {
+    Logging    = data.aws_iam_policy_document.extract_logging.json
+    ReadStream = data.aws_iam_policy_document.read_dynamodb.json
+    SqsUpload  = data.aws_iam_policy_document.upload_to_sqs.json
   }
-  inline_policy {
-    name   = "SqsUpload"
-    policy = data.aws_iam_policy_document.upload_to_sqs.json
-  }
+  name   = each.key
+  role   = aws_iam_role.extract.id
+  policy = each.value
 }
 
 

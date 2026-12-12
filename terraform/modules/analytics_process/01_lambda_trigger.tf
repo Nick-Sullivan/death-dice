@@ -49,7 +49,7 @@ resource "aws_lambda_function" "start_query" {
   runtime          = "python3.12"
   timeout          = 10
   source_code_hash = data.archive_file.start_query.output_base64sha256
-  depends_on       = [aws_cloudwatch_log_group.start_query]
+  depends_on       = [aws_cloudwatch_log_group.start_query, aws_iam_role_policy.start_query]
   environment {
     variables = {
       "QUERY_ID" : aws_athena_named_query.all_stats_per_account.id,
@@ -105,15 +105,30 @@ data "aws_iam_policy_document" "query_athena" {
   }
 }
 
-resource "aws_iam_role" "start_query" {
-  name                = "${var.prefix}-QueryAthena"
-  description         = "Allows Lambda to start queries in Athena"
-  assume_role_policy  = data.aws_iam_policy_document.assume_role.json
-  managed_policy_arns = ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-  inline_policy {
-    name   = "QueryAthena"
-    policy = data.aws_iam_policy_document.query_athena.json
+data "aws_iam_policy_document" "logging" {
+  # Write to the terraform-managed log group only. Deliberately no logs:CreateLogGroup,
+  # so a late invocation can't recreate a log group after terraform destroys it.
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    effect    = "Allow"
+    resources = ["${aws_cloudwatch_log_group.start_query.arn}:*"]
   }
+}
+
+resource "aws_iam_role" "start_query" {
+  name               = "${var.prefix}-QueryAthena"
+  description        = "Allows Lambda to start queries in Athena"
+  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+}
+
+resource "aws_iam_role_policy" "start_query" {
+  for_each = {
+    Logging     = data.aws_iam_policy_document.logging.json
+    QueryAthena = data.aws_iam_policy_document.query_athena.json
+  }
+  name   = each.key
+  role   = aws_iam_role.start_query.id
+  policy = each.value
 }
 
 

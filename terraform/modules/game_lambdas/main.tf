@@ -152,7 +152,7 @@ resource "aws_lambda_function" "all" {
   runtime          = "python3.12"
   timeout          = 10
   source_code_hash = data.archive_file.all[each.key].output_base64sha256
-  depends_on       = [aws_cloudwatch_log_group.all]
+  depends_on       = [aws_cloudwatch_log_group.all, aws_iam_role_policy.role]
   environment {
     variables = {
       "PROJECT" : var.prefix,
@@ -231,28 +231,34 @@ data "aws_iam_policy_document" "read_sqs" {
   }
 }
 
+data "aws_iam_policy_document" "logging" {
+  # Write to the terraform-managed log group only. Deliberately no logs:CreateLogGroup,
+  # so a late invocation can't recreate a log group after terraform destroys it.
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    effect    = "Allow"
+    resources = [for g in aws_cloudwatch_log_group.all : "${g.arn}:*"]
+  }
+}
+
 resource "aws_iam_role" "role" {
   # Permissions for the Lambda
-  name                = "${var.prefix}LamdbaRole"
-  description         = "Allows Lambda to write to Cloudwatch"
-  assume_role_policy  = data.aws_iam_policy_document.assume_role.json
-  managed_policy_arns = ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-  inline_policy {
-    name   = "DynamoWriteAccess"
-    policy = data.aws_iam_policy_document.access_dynamodb.json
+  name               = "${var.prefix}LamdbaRole"
+  description        = "Allows Lambda to write to Cloudwatch"
+  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+}
+
+resource "aws_iam_role_policy" "role" {
+  for_each = {
+    Logging               = data.aws_iam_policy_document.logging.json
+    DynamoWriteAccess     = data.aws_iam_policy_document.access_dynamodb.json
+    ApiGatewayConnections = data.aws_iam_policy_document.api_connections.json
+    PutEvent              = data.aws_iam_policy_document.put_event.json
+    ReadSqs               = data.aws_iam_policy_document.read_sqs.json
   }
-  inline_policy {
-    name   = "ApiGatewayConnections"
-    policy = data.aws_iam_policy_document.api_connections.json
-  }
-  inline_policy {
-    name   = "PutEvent"
-    policy = data.aws_iam_policy_document.put_event.json
-  }
-  inline_policy {
-    name   = "ReadSqs"
-    policy = data.aws_iam_policy_document.read_sqs.json
-  }
+  name   = each.key
+  role   = aws_iam_role.role.id
+  policy = each.value
 }
 
 # Events

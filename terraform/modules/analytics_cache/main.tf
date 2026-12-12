@@ -87,7 +87,7 @@ resource "aws_lambda_function" "cache" {
   runtime          = "python3.12"
   timeout          = 10
   source_code_hash = data.archive_file.cache.output_base64sha256
-  depends_on       = [aws_cloudwatch_log_group.cache]
+  depends_on       = [aws_cloudwatch_log_group.cache, aws_iam_role_policy.cache_result]
   environment {
     variables = {
       "RESULT_CACHE_TABLE_NAME" : aws_dynamodb_table.cache.name,
@@ -143,19 +143,31 @@ data "aws_iam_policy_document" "write_cache" {
   }
 }
 
+data "aws_iam_policy_document" "logging" {
+  # Write to the terraform-managed log group only. Deliberately no logs:CreateLogGroup,
+  # so a late invocation can't recreate a log group after terraform destroys it.
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    effect    = "Allow"
+    resources = ["${aws_cloudwatch_log_group.cache.arn}:*"]
+  }
+}
+
 resource "aws_iam_role" "cache_result" {
-  name                = "${var.prefix}-CacheAthenaResult"
-  description         = "Allows Lambda to cache Athena results in DynamoDB"
-  assume_role_policy  = data.aws_iam_policy_document.assume_role.json
-  managed_policy_arns = ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-  inline_policy {
-    name   = "GetQueryResult"
-    policy = data.aws_iam_policy_document.get_query_result.json
+  name               = "${var.prefix}-CacheAthenaResult"
+  description        = "Allows Lambda to cache Athena results in DynamoDB"
+  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+}
+
+resource "aws_iam_role_policy" "cache_result" {
+  for_each = {
+    Logging           = data.aws_iam_policy_document.logging.json
+    GetQueryResult    = data.aws_iam_policy_document.get_query_result.json
+    WriteResultsCache = data.aws_iam_policy_document.write_cache.json
   }
-  inline_policy {
-    name   = "WriteResultsCache"
-    policy = data.aws_iam_policy_document.write_cache.json
-  }
+  name   = each.key
+  role   = aws_iam_role.cache_result.id
+  policy = each.value
 }
 
 

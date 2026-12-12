@@ -53,7 +53,7 @@ resource "aws_lambda_function" "all" {
   runtime          = "python3.12"
   timeout          = 10
   source_code_hash = data.archive_file.all[each.key].output_base64sha256
-  depends_on       = [aws_cloudwatch_log_group.all]
+  depends_on       = [aws_cloudwatch_log_group.all, aws_iam_role_policy.read_cache, aws_iam_role_policy.read_config, aws_iam_role_policy.write_config]
   environment {
     variables = each.value.variables
   }
@@ -105,37 +105,63 @@ data "aws_iam_policy_document" "write_config" {
   }
 }
 
-resource "aws_iam_role" "read_cache" {
-  name                = "${var.prefix}-ReadCache"
-  description         = "Allows Lambda to read cached results in DynamoDB"
-  assume_role_policy  = data.aws_iam_policy_document.assume_role.json
-  managed_policy_arns = ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-  inline_policy {
-    name   = "ReadResultsCache"
-    policy = data.aws_iam_policy_document.read_cache.json
+data "aws_iam_policy_document" "logging" {
+  # Write to the terraform-managed log group only. Deliberately no logs:CreateLogGroup,
+  # so a late invocation can't recreate a log group after terraform destroys it.
+  for_each = aws_cloudwatch_log_group.all
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    effect    = "Allow"
+    resources = ["${aws_cloudwatch_log_group.all[each.key].arn}:*"]
   }
+}
+
+resource "aws_iam_role" "read_cache" {
+  name               = "${var.prefix}-ReadCache"
+  description        = "Allows Lambda to read cached results in DynamoDB"
+  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+}
+
+resource "aws_iam_role_policy" "read_cache" {
+  for_each = {
+    Logging          = data.aws_iam_policy_document.logging["GetStatistics"].json
+    ReadResultsCache = data.aws_iam_policy_document.read_cache.json
+  }
+  name   = each.key
+  role   = aws_iam_role.read_cache.id
+  policy = each.value
 }
 
 resource "aws_iam_role" "read_config" {
-  name                = "${var.prefix}-ReadConfig"
-  description         = "Allows Lambda to read config in DynamoDB"
-  assume_role_policy  = data.aws_iam_policy_document.assume_role.json
-  managed_policy_arns = ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-  inline_policy {
-    name   = "ReadConfig"
-    policy = data.aws_iam_policy_document.read_config.json
+  name               = "${var.prefix}-ReadConfig"
+  description        = "Allows Lambda to read config in DynamoDB"
+  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+}
+
+resource "aws_iam_role_policy" "read_config" {
+  for_each = {
+    Logging    = data.aws_iam_policy_document.logging["GetConfig"].json
+    ReadConfig = data.aws_iam_policy_document.read_config.json
   }
+  name   = each.key
+  role   = aws_iam_role.read_config.id
+  policy = each.value
 }
 
 resource "aws_iam_role" "write_config" {
-  name                = "${var.prefix}-WriteConfig"
-  description         = "Allows Lambda to write config in DynamoDB"
-  assume_role_policy  = data.aws_iam_policy_document.assume_role.json
-  managed_policy_arns = ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
-  inline_policy {
-    name   = "WriteConfig"
-    policy = data.aws_iam_policy_document.write_config.json
+  name               = "${var.prefix}-WriteConfig"
+  description        = "Allows Lambda to write config in DynamoDB"
+  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+}
+
+resource "aws_iam_role_policy" "write_config" {
+  for_each = {
+    Logging     = data.aws_iam_policy_document.logging["SetConfig"].json
+    WriteConfig = data.aws_iam_policy_document.write_config.json
   }
+  name   = each.key
+  role   = aws_iam_role.write_config.id
+  policy = each.value
 }
 
 # Lambda logging

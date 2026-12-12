@@ -38,6 +38,7 @@ dependencies:
   shared_preferences: ^2.5.3
   get_it: ^9.3.0
   web_socket_channel: ^3.0.3
+  stream_channel: ^2.1.4
   flutter_dotenv: ^6.0.2
 
 dev_dependencies:

@@ -1,10 +1,8 @@
-import 'package:death_dice/data_access/websocket_interactor.dart';
+import 'package:death_dice/app/services_scope.dart';
+import 'package:death_dice/game/game_connection.dart';
 import 'package:death_dice/model/game_state.dart';
 import 'package:death_dice/screens/home_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
-
-final getIt = GetIt.instance;
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
@@ -14,7 +12,7 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen> {
-  final WebsocketInteractor websocket = getIt<WebsocketInteractor>();
+  late final GameConnection websocket = ServicesScope.of(context).game;
   late final String gameId;
   late final String playerId;
   bool isRoundComplete = false;

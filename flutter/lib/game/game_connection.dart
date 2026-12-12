@@ -1,9 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+
+import 'package:death_dice/config/app_config.dart';
 import 'package:death_dice/model/game_state.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/io.dart';
+
+/// Opens the websocket to the game server (a fake channel in tests).
+typedef ChannelConnector = StreamChannel<dynamic> Function(Uri uri);
+
+StreamChannel<dynamic> _connectWebSocket(Uri uri) =>
+    IOWebSocketChannel.connect(uri);
 
 class GameCache {
   String? sessionId;
@@ -11,34 +19,30 @@ class GameCache {
   GameState? gameState;
 }
 
-class WebsocketInteractor {
-  bool isInitialised = false;
+/// The live connection to the game server: sessions, games and game state.
+class GameConnection {
+  GameConnection(
+    AppConfig config, {
+    ChannelConnector connect = _connectWebSocket,
+  }) : gatewayUrl = config.websocketUrl,
+       _connectChannel = connect;
+
+  final String gatewayUrl;
+  final ChannelConnector _connectChannel;
   bool isConnected = false;
   GameCache cache = GameCache();
   Function(GameState)? gameStateCallback;
   Function()? disconnectCallback;
-  late final String gatewayUrl;
   late Function(String) errorCallback;
-  late IOWebSocketChannel channel;
+  late StreamChannel<dynamic> channel;
   late Completer<bool> sessionCompleter;
   late Completer<bool> nicknameCompleter;
   late Completer<bool> gameCompleter;
 
-  WebsocketInteractor();
-
-  Future init() async {
-    if (isInitialised) {
-      return;
-    }
-    await dotenv.load(fileName: ".env");
-    gatewayUrl = dotenv.env['WEBSOCKET_URL']!;
-    isInitialised = true;
-  }
-
   void connect(Function(String) func) {
     debugPrint('connecting');
     errorCallback = func;
-    channel = IOWebSocketChannel.connect(Uri.parse(gatewayUrl));
+    channel = _connectChannel(Uri.parse(gatewayUrl));
     channel.stream.listen(_onMessage, onDone: _onDone);
     isConnected = true;
   }

@@ -1,5 +1,6 @@
 import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/analytics/analytics_client.dart';
+import 'package:death_dice/game/game_connection.dart';
 import 'package:death_dice/storage/local_store.dart';
 import 'package:flutter/widgets.dart';
 
@@ -14,12 +15,14 @@ class ServicesScope extends InheritedWidget {
     required this.store,
     required this.cognito,
     required this.analytics,
+    required this.game,
     required super.child,
   });
 
   final LocalStore store;
   final CognitoClient cognito;
   final AnalyticsClient analytics;
+  final GameConnection game;
 
   /// Doesn't register a dependency: the services never change, and this lets
   /// screens read them from field initialisers and `initState`.

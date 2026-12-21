@@ -1,0 +1,173 @@
+//! Storage and messaging interfaces. `memory` implements them in-process (tests, local server);
+//! the `game-aws` crate implements them with DynamoDB, API Gateway and EventBridge.
+
+use async_trait::async_trait;
+use chrono::Utc;
+use serde_json::Value;
+
+use crate::error::Result;
+use crate::models::{GameState, SessionItem, WebsocketConnectionItem};
+
+/// One write in a transaction. Every write is conditional:
+/// creates need the item to be absent, puts and deletes need the version read earlier.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WriteOp {
+    CreateGame(GameState),
+    PutGame {
+        item: GameState,
+        expected_version: i64,
+    },
+    DeleteGame {
+        id: String,
+        expected_version: i64,
+    },
+    CreateSession(SessionItem),
+    PutSession {
+        item: SessionItem,
+        expected_version: i64,
+    },
+    DeleteSession {
+        id: String,
+        expected_version: i64,
+    },
+    /// The condition is `attribute_not_exists(id)` on a table keyed by `connection_id`, which always
+    /// passes, so creating a connection overwrites any old one with the same id.
+    CreateConnection(WebsocketConnectionItem),
+    PutConnection {
+        item: WebsocketConnectionItem,
+        expected_version: i64,
+    },
+    DeleteConnection {
+        connection_id: String,
+        expected_version: i64,
+    },
+}
+
+/// Work to do only once the transaction has been written.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AfterCommit {
+    NotifyGameState(GameState),
+    Notify {
+        connection_ids: Vec<String>,
+        message: Value,
+    },
+}
+
+/// Writes collected during a request, committed together (DynamoDB `TransactWriteItems`).
+///
+/// The helpers bump `version` and `modified_at` on the caller's copy.
+#[derive(Debug, Default)]
+pub struct Transaction {
+    pub ops: Vec<WriteOp>,
+    pub after: Vec<AfterCommit>,
+}
+
+impl Transaction {
+    pub const MAX_ITEMS: usize = 100;
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn create_game(&mut self, game: &mut GameState) {
+        game.version = 0;
+        game.modified_at = Utc::now();
+        self.ops.push(WriteOp::CreateGame(game.clone()));
+    }
+
+    pub fn put_game(&mut self, game: &mut GameState) {
+        game.version += 1;
+        game.modified_at = Utc::now();
+        self.ops.push(WriteOp::PutGame {
+            item: game.clone(),
+            expected_version: game.version - 1,
+        });
+    }
+
+    pub fn delete_game(&mut self, game: &GameState) {
+        self.ops.push(WriteOp::DeleteGame {
+            id: game.id.clone(),
+            expected_version: game.version,
+        });
+    }
+
+    pub fn create_session(&mut self, session: &mut SessionItem) {
+        session.version = 0;
+        session.modified_at = Utc::now();
+        self.ops.push(WriteOp::CreateSession(session.clone()));
+    }
+
+    pub fn put_session(&mut self, session: &mut SessionItem) {
+        session.version += 1;
+        session.modified_at = Utc::now();
+        self.ops.push(WriteOp::PutSession {
+            item: session.clone(),
+            expected_version: session.version - 1,
+        });
+    }
+
+    pub fn delete_session(&mut self, session: &SessionItem) {
+        self.ops.push(WriteOp::DeleteSession {
+            id: session.id.clone(),
+            expected_version: session.version,
+        });
+    }
+
+    pub fn create_connection(&mut self, connection: &mut WebsocketConnectionItem) {
+        connection.version = 0;
+        connection.modified_at = Utc::now();
+        self.ops.push(WriteOp::CreateConnection(connection.clone()));
+    }
+
+    pub fn put_connection(&mut self, connection: &mut WebsocketConnectionItem) {
+        connection.version += 1;
+        connection.modified_at = Utc::now();
+        self.ops.push(WriteOp::PutConnection {
+            item: connection.clone(),
+            expected_version: connection.version - 1,
+        });
+    }
+
+    pub fn delete_connection(&mut self, connection: &WebsocketConnectionItem) {
+        self.ops.push(WriteOp::DeleteConnection {
+            connection_id: connection.connection_id.clone(),
+            expected_version: connection.version,
+        });
+    }
+
+    pub fn then(&mut self, after: AfterCommit) {
+        self.after.push(after);
+    }
+
+    /// Drops everything, so committing does nothing.
+    pub fn clear(&mut self) {
+        self.ops.clear();
+        self.after.clear();
+    }
+}
+
+/// Games and sessions (one DynamoDB table) and websocket connections (another).
+#[async_trait]
+pub trait Store: Send + Sync {
+    async fn get_game(&self, id: &str) -> Result<GameState>;
+    async fn get_session(&self, id: &str) -> Result<SessionItem>;
+    async fn get_connection(&self, connection_id: &str) -> Result<WebsocketConnectionItem>;
+    /// A random 4-letter code that isn't in use.
+    async fn create_unique_game_id(&self) -> Result<String>;
+    /// Applies every write or none. Fails with `GameError::TransactionCanceled` if a condition fails.
+    async fn commit(&self, ops: Vec<WriteOp>) -> Result<()>;
+}
+
+/// Sends messages to websocket connections (API Gateway `post_to_connection`).
+#[async_trait]
+pub trait ClientNotifier: Send + Sync {
+    /// Connections that have gone away are skipped; other failures are logged, never raised,
+    /// because the game state is already saved and the other players should still hear about it.
+    async fn send(&self, connection_ids: &[String], message: &Value);
+}
+
+/// Publishes events (EventBridge). `source` is prefixed with the project name by the AWS implementation.
+#[async_trait]
+pub trait EventPublisher: Send + Sync {
+    async fn publish(&self, source: &str, detail_type: &str, detail: Value) -> Result<()>;
+}

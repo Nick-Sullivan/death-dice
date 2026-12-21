@@ -42,5 +42,14 @@
   },
   "python.formatting.provider": "none",
   // Use the venv's ruff (pinned by uv.lock) so the editor matches `mise run lint`
-  "ruff.importStrategy": "fromEnvironment"
+  "ruff.importStrategy": "fromEnvironment",
+  // The Rust workspace is in server/. Use rustup's toolchain (pinned by server/rust-toolchain.toml), not the old system Rust in /usr/bin
+  "rust-analyzer.linkedProjects": ["server/Cargo.toml"],
+  "rust-analyzer.server.extraEnv": { "PATH": "/home/nick/.cargo/bin:${env:PATH}" },
+  "rust-analyzer.cargo.extraEnv": { "PATH": "/home/nick/.cargo/bin:${env:PATH}" },
+  "rust-analyzer.check.command": "clippy",
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true
+  }
 }

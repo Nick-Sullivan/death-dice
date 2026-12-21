@@ -21,7 +21,7 @@ module "game_api_gateway_integration" {
 
 module "game_lambdas" {
   source                  = "./../../modules/game_lambdas"
-  lambda_folder           = "${path.root}/../../../lambda/game"
+  lambda_folder           = "${path.root}/../../../server"
   aws_account_id          = var.aws_account_id
   prefix                  = var.prefix
   gateway_url             = module.game_api_gateway_shell.gateway_url

@@ -26,12 +26,12 @@ Rules:
 
 # Setting up
 
-Tools (Python, uv, Terraform, Flutter) are pinned in `.mise/config.toml`.
+Tools are pinned in `.mise/config.toml`.
 
 ```
 mise install
-mise run setup          # uv sync + Lambda libs into lambda/game/libs/python
-mise run setup:browser  # Playwright Chromium, only needed for browser tests
+mise run py:setup       # uv sync
+mise run browser:setup  # Playwright Chromium, only needed for browser tests
 ```
 
 Deploying (the `_permanent` stack holds the history bucket and Cognito, apply it first):
@@ -51,12 +51,15 @@ Run `mise tasks` for everything else.
 
 # Developing locally
 
-To test locally, I use VSCode with extensions `Playwright Test`, `Live Server`, `Terraform`, and `Python`.
+To test locally, I use VSCode with extensions `Playwright Test`, `Live Server`, `Terraform`, `Python` and `rust-analyzer`.
 
 ```
-mise run test           # unit tests, offline
-mise run test:browser   # Playwright against the deployed stage site
-mise run lint
+mise run server:run            # run the game locally at http://localhost:8080
+mise run server:test           # Rust tests, offline
+mise run py:test               # Python unit tests, offline
+mise run browser:test          # Playwright against the deployed stage site
+mise run browser:test --local  # Playwright against a local server
+mise run server:lint / py:lint / flutter:lint
 mise run flutter:run
 ```
 
@@ -66,14 +69,15 @@ mise run flutter:run
 
 # Files
 
-- `lambda` contains the contents of the Lambda functions, along with unit tests.
+- `server` contains the game backend (Rust): the game Lambda and a local server
+- `lambda` contains the history and analytics Lambda functions
 - `website` contains the website html, css, javascript and images
 - `terraform` contains infrastructure as code
-- `browser_tests` contains Playwright browser testing
+- `tests` contains the Python unit tests and the Playwright browser tests
 
 # Profiling
 
-Running in VSCode will dump a `profile.prof` file. View it with `mise run profile`.
+Running in VSCode will dump a `profile.prof` file. View it with `mise run py:profile`.
 
 # TODO
 

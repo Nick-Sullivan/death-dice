@@ -1,0 +1,527 @@
+//! Items stored in DynamoDB (games, sessions, websocket connections) and the dice inside them.
+//!
+//! The shape `to_item`/`from_item` write is fixed: history (DynamoDB Streams → S3 → Athena) reads it,
+//! and so does every item already in the table. Optional strings are written as `NULL`, numbers as `N`.
+//! The serde derives give the plain-JSON form used by the recorded test fixtures.
+
+use std::fmt;
+
+use chrono::{DateTime, NaiveDateTime, Utc};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use sha2::{Digest, Sha256};
+
+use crate::attr::{Attr, Item, Reader, as_map};
+use crate::error::{GameError, Result};
+
+/// Timestamps are stored as `%Y-%m-%d %H:%M:%S%.6f`: UTC, no timezone suffix.
+const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
+
+pub fn format_time(t: &DateTime<Utc>) -> String {
+    t.format(TIME_FORMAT).to_string()
+}
+
+pub fn parse_time(s: &str) -> Result<DateTime<Utc>> {
+    NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S%.f")
+        .or_else(|_| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S"))
+        .map(|t| t.and_utc())
+        .or_else(|_| DateTime::parse_from_rfc3339(s).map(|t| t.with_timezone(&Utc)))
+        .map_err(|_| GameError::Invalid(format!("unreadable timestamp '{s}'")))
+}
+
+mod time_serde {
+    use super::*;
+    pub fn serialize<S: Serializer>(
+        t: &DateTime<Utc>,
+        s: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(&format_time(t))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> std::result::Result<DateTime<Utc>, D::Error> {
+        let s = String::deserialize(d)?;
+        parse_time(&s).map_err(serde::de::Error::custom)
+    }
+}
+
+/// How a player appears to everyone else.
+///
+/// The session id is a secret (it resumes the session), so it must never be broadcast. This is a
+/// one-way hash of it: stable for the session, but useless for impersonating anyone.
+pub fn public_player_id(session_id: &str) -> String {
+    let digest = Sha256::digest(session_id.as_bytes());
+    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Declares an enum that is stored and sent as a string.
+macro_rules! string_enum {
+    ($(#[$meta:meta])* $name:ident { $($variant:ident = $value:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name { $($variant),+ }
+
+        impl $name {
+            pub const ALL: &'static [$name] = &[$($name::$variant),+];
+
+            pub fn as_str(self) -> &'static str {
+                match self { $($name::$variant => $value),+ }
+            }
+
+            pub fn parse(s: &str) -> Result<Self> {
+                match s {
+                    $($value => Ok($name::$variant),)+
+                    _ => Err(GameError::Invalid(format!("unknown {} '{}'", stringify!($name), s))),
+                }
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(self.as_str()) }
+        }
+
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+                s.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+                let s = String::deserialize(d)?;
+                $name::parse(&s).map_err(serde::de::Error::custom)
+            }
+        }
+    };
+}
+
+string_enum!(
+    /// The note shown next to a player's result.
+    RollResultNote {
+        None = "",
+        DualWield = "DUAL_WIELD",
+        HeadOnTable = "HEAD_ON_TABLE",
+        FinishDrink = "FINISH_DRINK",
+        Pool = "POOL",
+        SipDrink = "SIP_DRINK",
+        Shower = "SHOWER",
+        ThreeWayTie = "THREE_WAY_TIE",
+        Tie = "TIE",
+        UhOh = "UH_OH",
+        Winner = "WINNER",
+        WishPurchase = "WISH_PURCHASE",
+        CockringHands = "COCKRING_HANDS",
+    }
+);
+
+string_enum!(ConnectionStatus {
+    Connected = "CONNECTED",
+    PendingTimeout = "PENDING_TIMEOUT",
+});
+
+string_enum!(GameAction {
+    CreateGame = "CREATE_GAME",
+    JoinGame = "JOIN_GAME",
+    LeaveGame = "LEAVE_GAME",
+    NewRound = "NEW_ROUND",
+    RollDice = "ROLL_DICE",
+    StartSpectating = "START_SPECTATING",
+    StopSpectating = "STOP_SPECTATING",
+});
+
+string_enum!(SessionAction {
+    CreateConnection = "CREATE_CONNECTION",
+    SetNickname = "SET_NICKNAME",
+    JoinGame = "JOIN_GAME",
+    PendingTimeout = "PENDING_TIMEOUT",
+    Reconnected = "RECONNECTED",
+});
+
+/// Whether a result wins, loses, or leaves the win streak alone. Serialised as a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RollResultType {
+    None = 0,
+    Loser = 1,
+    NoChange = 2,
+    Winner = 3,
+}
+
+impl RollResultType {
+    pub fn from_value(v: i64) -> Result<Self> {
+        match v {
+            0 => Ok(Self::None),
+            1 => Ok(Self::Loser),
+            2 => Ok(Self::NoChange),
+            3 => Ok(Self::Winner),
+            _ => Err(GameError::Invalid(format!("unknown RollResultType {v}"))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RollResult {
+    pub note: RollResultNote,
+    pub kind: RollResultType,
+    pub turn_finished: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dice {
+    pub id: String,
+    pub value: i64,
+    pub is_death_dice: bool,
+}
+
+impl Dice {
+    pub fn new(id: &str, value: i64, is_death_dice: bool) -> Self {
+        Self {
+            id: id.to_string(),
+            value,
+            is_death_dice,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Roll {
+    pub dice: Vec<Dice>,
+}
+
+impl Roll {
+    pub fn values(&self) -> impl Iterator<Item = i64> + '_ {
+        self.dice.iter().map(|d| d.value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Player {
+    pub id: String,
+    pub account_id: Option<String>,
+    pub nickname: Option<String>,
+    pub win_counter: i64,
+    pub finished: bool,
+    pub outcome: RollResultNote,
+    pub rolls: Vec<Roll>,
+    pub connection_status: ConnectionStatus,
+}
+
+impl Player {
+    /// A player as they join: no rolls, no streak, connected.
+    pub fn joining(id: &str, account_id: Option<String>, nickname: Option<String>) -> Self {
+        Self {
+            id: id.to_string(),
+            account_id,
+            nickname,
+            win_counter: 0,
+            finished: false,
+            outcome: RollResultNote::None,
+            rolls: vec![],
+            connection_status: ConnectionStatus::Connected,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spectator {
+    pub id: String,
+    pub account_id: Option<String>,
+    pub nickname: Option<String>,
+}
+
+fn game_table() -> String {
+    "Game".to_string()
+}
+
+fn connection_table() -> String {
+    "Connection".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameState {
+    pub id: String,
+    /// A player id (session id), or "" when nobody is Mr Eleven yet.
+    pub mr_eleven: String,
+    pub players: Vec<Player>,
+    pub spectators: Vec<Spectator>,
+    pub round_id: i64,
+    pub round_finished: bool,
+    pub modified_action: GameAction,
+    pub modified_by: String,
+    #[serde(with = "time_serde")]
+    pub modified_at: DateTime<Utc>,
+    #[serde(default = "game_table")]
+    pub table: String,
+    pub version: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionItem {
+    pub id: String,
+    pub connection_id: String,
+    pub modified_action: SessionAction,
+    #[serde(with = "time_serde")]
+    pub modified_at: DateTime<Utc>,
+    pub account_id: Option<String>,
+    pub game_id: Option<String>,
+    pub nickname: Option<String>,
+    #[serde(default = "connection_table")]
+    pub table: String,
+    pub version: i64,
+}
+
+impl SessionItem {
+    pub fn new(id: &str, connection_id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            connection_id: connection_id.to_string(),
+            modified_action: SessionAction::CreateConnection,
+            modified_at: Utc::now(),
+            account_id: None,
+            game_id: None,
+            nickname: None,
+            table: connection_table(),
+            version: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebsocketConnectionItem {
+    pub connection_id: String,
+    pub session_id: Option<String>,
+    #[serde(with = "time_serde")]
+    pub modified_at: DateTime<Utc>,
+    pub version: i64,
+}
+
+// --- DynamoDB items ---
+
+fn dice_to_attr(d: &Dice) -> Attr {
+    Attr::M(
+        [
+            ("id".into(), Attr::s(&d.id)),
+            ("value".into(), Attr::n(d.value)),
+            ("is_death_dice".into(), Attr::Bool(d.is_death_dice)),
+        ]
+        .into(),
+    )
+}
+
+fn dice_from_attr(a: &Attr) -> Result<Dice> {
+    let m = as_map(a, "dice")?;
+    let r = Reader::new(m, "dice");
+    Ok(Dice {
+        id: r.s("id")?,
+        value: r.n("value")?,
+        is_death_dice: r.bool("is_death_dice")?,
+    })
+}
+
+fn roll_to_attr(roll: &Roll) -> Attr {
+    Attr::M(
+        [(
+            "dice".into(),
+            Attr::L(roll.dice.iter().map(dice_to_attr).collect()),
+        )]
+        .into(),
+    )
+}
+
+fn roll_from_attr(a: &Attr) -> Result<Roll> {
+    let m = as_map(a, "roll")?;
+    let dice = Reader::new(m, "roll")
+        .list("dice")?
+        .iter()
+        .map(dice_from_attr)
+        .collect::<Result<_>>()?;
+    Ok(Roll { dice })
+}
+
+fn player_to_attr(p: &Player) -> Attr {
+    Attr::M(
+        [
+            ("id".into(), Attr::s(&p.id)),
+            ("account_id".into(), Attr::opt_s(&p.account_id)),
+            ("nickname".into(), Attr::opt_s(&p.nickname)),
+            ("win_counter".into(), Attr::n(p.win_counter)),
+            ("finished".into(), Attr::Bool(p.finished)),
+            ("outcome".into(), Attr::s(p.outcome.as_str())),
+            (
+                "rolls".into(),
+                Attr::L(p.rolls.iter().map(roll_to_attr).collect()),
+            ),
+            (
+                "connection_status".into(),
+                Attr::s(p.connection_status.as_str()),
+            ),
+        ]
+        .into(),
+    )
+}
+
+fn player_from_attr(a: &Attr) -> Result<Player> {
+    let m = as_map(a, "player")?;
+    let r = Reader::new(m, "player");
+    Ok(Player {
+        id: r.s("id")?,
+        account_id: r.opt_s("account_id")?,
+        nickname: r.opt_s("nickname")?,
+        win_counter: r.n("win_counter")?,
+        finished: r.bool("finished")?,
+        outcome: RollResultNote::parse(&r.s("outcome")?)?,
+        rolls: r
+            .list("rolls")?
+            .iter()
+            .map(roll_from_attr)
+            .collect::<Result<_>>()?,
+        connection_status: ConnectionStatus::parse(&r.s("connection_status")?)?,
+    })
+}
+
+fn spectator_to_attr(s: &Spectator) -> Attr {
+    Attr::M(
+        [
+            ("id".into(), Attr::s(&s.id)),
+            ("account_id".into(), Attr::opt_s(&s.account_id)),
+            ("nickname".into(), Attr::opt_s(&s.nickname)),
+        ]
+        .into(),
+    )
+}
+
+fn spectator_from_attr(a: &Attr) -> Result<Spectator> {
+    let m = as_map(a, "spectator")?;
+    let r = Reader::new(m, "spectator");
+    Ok(Spectator {
+        id: r.s("id")?,
+        account_id: r.opt_s("account_id")?,
+        nickname: r.opt_s("nickname")?,
+    })
+}
+
+impl GameState {
+    pub fn to_item(&self) -> Item {
+        [
+            ("id".into(), Attr::s(&self.id)),
+            ("mr_eleven".into(), Attr::s(&self.mr_eleven)),
+            (
+                "players".into(),
+                Attr::L(self.players.iter().map(player_to_attr).collect()),
+            ),
+            (
+                "spectators".into(),
+                Attr::L(self.spectators.iter().map(spectator_to_attr).collect()),
+            ),
+            ("round_id".into(), Attr::n(self.round_id)),
+            ("round_finished".into(), Attr::Bool(self.round_finished)),
+            (
+                "modified_action".into(),
+                Attr::s(self.modified_action.as_str()),
+            ),
+            ("modified_by".into(), Attr::s(&self.modified_by)),
+            (
+                "modified_at".into(),
+                Attr::s(format_time(&self.modified_at)),
+            ),
+            ("table".into(), Attr::s(&self.table)),
+            ("version".into(), Attr::n(self.version)),
+        ]
+        .into()
+    }
+
+    pub fn from_item(item: &Item) -> Result<Self> {
+        let r = Reader::new(item, "game");
+        Ok(Self {
+            id: r.s("id")?,
+            mr_eleven: r.opt_s("mr_eleven")?.unwrap_or_default(),
+            players: r
+                .list("players")?
+                .iter()
+                .map(player_from_attr)
+                .collect::<Result<_>>()?,
+            spectators: r
+                .list_or_empty("spectators")?
+                .iter()
+                .map(spectator_from_attr)
+                .collect::<Result<_>>()?,
+            round_id: r.n_or("round_id", 0)?,
+            round_finished: r.bool("round_finished")?,
+            modified_action: GameAction::parse(&r.s("modified_action")?)?,
+            modified_by: r.opt_s("modified_by")?.unwrap_or_default(),
+            modified_at: parse_time(&r.s("modified_at")?)?,
+            table: r.opt_s("table")?.unwrap_or_else(game_table),
+            version: r.n("version")?,
+        })
+    }
+}
+
+impl SessionItem {
+    pub fn to_item(&self) -> Item {
+        [
+            ("id".into(), Attr::s(&self.id)),
+            ("connection_id".into(), Attr::s(&self.connection_id)),
+            (
+                "modified_action".into(),
+                Attr::s(self.modified_action.as_str()),
+            ),
+            (
+                "modified_at".into(),
+                Attr::s(format_time(&self.modified_at)),
+            ),
+            ("account_id".into(), Attr::opt_s(&self.account_id)),
+            ("game_id".into(), Attr::opt_s(&self.game_id)),
+            ("nickname".into(), Attr::opt_s(&self.nickname)),
+            ("table".into(), Attr::s(&self.table)),
+            ("version".into(), Attr::n(self.version)),
+        ]
+        .into()
+    }
+
+    pub fn from_item(item: &Item) -> Result<Self> {
+        let r = Reader::new(item, "session");
+        Ok(Self {
+            id: r.s("id")?,
+            connection_id: r.s("connection_id")?,
+            modified_action: SessionAction::parse(&r.s("modified_action")?)?,
+            modified_at: parse_time(&r.s("modified_at")?)?,
+            account_id: r.opt_s("account_id")?,
+            game_id: r.opt_s("game_id")?,
+            nickname: r.opt_s("nickname")?,
+            table: r.opt_s("table")?.unwrap_or_else(connection_table),
+            version: r.n("version")?,
+        })
+    }
+}
+
+impl WebsocketConnectionItem {
+    pub fn new(connection_id: &str) -> Self {
+        Self {
+            connection_id: connection_id.to_string(),
+            session_id: None,
+            modified_at: Utc::now(),
+            version: 0,
+        }
+    }
+
+    pub fn to_item(&self) -> Item {
+        [
+            ("connection_id".into(), Attr::s(&self.connection_id)),
+            ("session_id".into(), Attr::opt_s(&self.session_id)),
+            (
+                "modified_at".into(),
+                Attr::s(format_time(&self.modified_at)),
+            ),
+            ("version".into(), Attr::n(self.version)),
+        ]
+        .into()
+    }
+
+    pub fn from_item(item: &Item) -> Result<Self> {
+        let r = Reader::new(item, "websocket connection");
+        Ok(Self {
+            connection_id: r.s("connection_id")?,
+            session_id: r.opt_s("session_id")?,
+            modified_at: parse_time(&r.s("modified_at")?)?,
+            version: r.n("version")?,
+        })
+    }
+}

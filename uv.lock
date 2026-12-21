@@ -11,15 +11,6 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "attrs"
-version = "22.2.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/21/31/3f468da74c7de4fcf9b25591e682856389b3400b4b62f201e65f15ea3e07/attrs-22.2.0.tar.gz", hash = "sha256:c9227bfc2f01993c03f68db37d1d15c9690188323c067c641f1a35ca58185f99", size = 215900, upload-time = "2022-12-21T09:48:51.773Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fb/6e/6f83bf616d2becdf333a1640f1d463fef3150e2e926b7010cb0f81c95e88/attrs-22.2.0-py3-none-any.whl", hash = "sha256:29e95c7f6778868dbd49170f98f8818f78f3dc5e0e37c0b1f474e3561b240836", size = 60018, upload-time = "2022-12-21T09:48:49.401Z" },
-]
-
-[[package]]
 name = "awswrangler"
 version = "3.18.0"
 source = { registry = "https://pypi.org/simple" }
@@ -224,8 +215,6 @@ source = { virtual = "." }
 dev = [
     { name = "awswrangler" },
     { name = "boto3" },
-    { name = "mediatr" },
-    { name = "opyoid" },
     { name = "playwright" },
     { name = "pytest" },
     { name = "pytest-base-url" },
@@ -242,8 +231,6 @@ dev = [
 dev = [
     { name = "awswrangler" },
     { name = "boto3" },
-    { name = "mediatr", specifier = "==1.3.2" },
-    { name = "opyoid", specifier = "==1.7.0" },
     { name = "playwright" },
     { name = "pytest" },
     { name = "pytest-base-url", specifier = ">=2.1.0" },
@@ -358,12 +345,6 @@ wheels = [
 ]
 
 [[package]]
-name = "mediatr"
-version = "1.3.2"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a0/0f/ddba08ed784ced1fce3ac895151b377d71f768ee70214f4cff479a754f58/mediatr-1.3.2.tar.gz", hash = "sha256:6a463c53fe35982cfff3e273a661cf317c46a850d3f0385493c0d7571c06b89f", size = 10402, upload-time = "2021-04-20T12:38:08.042Z" }
-
-[[package]]
 name = "numpy"
 version = "2.5.5"
 source = { registry = "https://pypi.org/simple" }
@@ -434,18 +415,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/99/3a/ab02c902cb380d0b950eccda4f0b67ac4f66ba490c98756d38adc4b3ccb5/numpy-2.5.5-cp315-cp315t-win32.whl", hash = "sha256:b5d08742de581c9eb61102768ccca125a2982913de399611b56981a07278de74", size = 6344124, upload-time = "2026-11-15T21:32:22.058Z" },
     { url = "https://files.pythonhosted.org/packages/fd/49/b04b1f12231e6fbcf26fd5e7949f629530e11c46a6fcd91923f61b017243/numpy-2.5.5-cp315-cp315t-win_amd64.whl", hash = "sha256:410eab02c6718cb42d06ccbb8604659f3522d2ce06ae70cacd5042092659f5af", size = 12898288, upload-time = "2026-11-15T21:32:23.871Z" },
     { url = "https://files.pythonhosted.org/packages/36/7b/935a5896b0bd441c6dd6da81f39bc5ebf8d5da891b7dcff768e1e1c088b5/numpy-2.5.5-cp315-cp315t-win_arm64.whl", hash = "sha256:b6ecbc1ff292c6799067d8064a4dd35cd25ba9d1a24aa41dd635d701691a49b5", size = 10891314, upload-time = "2026-11-15T21:32:26.357Z" },
-]
-
-[[package]]
-name = "opyoid"
-version = "1.7.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "attrs" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/92/c1/f86d2925f090615eb77e0f9843231b145b3ab4739e2de9ea36550d877d37/opyoid-1.7.0.tar.gz", hash = "sha256:d570999e449267238fa5136e15db774fbfabf0717f772ef17e610ffe01c5570b", size = 24652, upload-time = "2022-11-18T21:42:31.398Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/f1/7b/5ee833470a627ec6f0a6481c4886a9897850f62d9d6e8dae0cb76e38f04a/opyoid-1.7.0-py3-none-any.whl", hash = "sha256:49a47254bff7f0ca4a5bad6e83f8b04d94c7ccfd7390e9391ef756f272991cf4", size = 48863, upload-time = "2022-11-18T21:42:29.85Z" },
 ]
 
 [[package]]

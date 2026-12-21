@@ -1,0 +1,148 @@
+//! Sessions: a player's identity across reconnects (nickname, account, which game they're in).
+
+use chrono::Utc;
+use serde_json::json;
+
+use super::{Services, game_state, notify_connections, with_retry};
+use crate::error::{GameError, Result};
+use crate::models::{SessionAction, SessionItem, public_player_id};
+use crate::store::Transaction;
+
+/// Adds a new session to the transaction and returns its id (a random UUID, kept secret by the client).
+pub fn create_session(connection_id: &str, tx: &mut Transaction) -> String {
+    let session_id = uuid::Uuid::new_v4().to_string();
+    let mut session = SessionItem::new(&session_id, connection_id);
+    tx.create_session(&mut session);
+    session_id
+}
+
+pub fn is_valid_nickname(name: &str) -> bool {
+    const INVALID_NAMES: [&str; 4] = ["MR ELEVEN", "MRELEVEN", "MR 11", "MR11"];
+    let length = name.chars().count();
+    (2..=69).contains(&length)
+        && !INVALID_NAMES.contains(&name.to_uppercase().trim())
+        && !name.contains(['<', '>']) // no HTML tags; clients must still escape
+}
+
+pub async fn set_nickname(
+    services: &Services,
+    session_id: &str,
+    account_id: Option<String>,
+    nickname: &str,
+) -> Result<()> {
+    let mut session = services.store.get_session(session_id).await?;
+    let to = [session.connection_id.clone()];
+
+    if !is_valid_nickname(nickname) {
+        notify_connections(
+            services,
+            &to,
+            "setNickname",
+            None,
+            Some("Invalid nickname"),
+            None,
+        )
+        .await;
+        return Ok(());
+    }
+
+    session.nickname = Some(nickname.to_string());
+    session.account_id = account_id;
+    session.modified_action = SessionAction::SetNickname;
+
+    let mut tx = Transaction::new();
+    tx.put_session(&mut session);
+    services.commit(tx).await?;
+
+    let data = json!({"nickname": session.nickname, "playerId": public_player_id(&session.id)});
+    notify_connections(services, &to, "setNickname", Some(data), None, None).await;
+    Ok(())
+}
+
+pub async fn destroy_session(services: &Services, session_id: &str) -> Result<()> {
+    let session = with_retry(|| async {
+        let mut tx = Transaction::new();
+        let session = services.store.get_session(session_id).await?;
+        tx.delete_session(&session);
+        if let Some(game_id) = session.game_id.as_deref().filter(|g| !g.is_empty()) {
+            game_state::leave_game(services, session_id, game_id, &mut tx).await?;
+        }
+        services.commit(tx).await?;
+        Ok(session)
+    })
+    .await?;
+
+    notify_connections(
+        services,
+        std::slice::from_ref(&session.connection_id),
+        "destroySession",
+        Some(json!(session.id)),
+        None,
+        None,
+    )
+    .await;
+    Ok(())
+}
+
+/// The websocket came back: point the session at the new connection.
+pub async fn mark_session_as_connected(
+    services: &Services,
+    connection_id: &str,
+    session_id: &str,
+    tx: &mut Transaction,
+) -> Result<()> {
+    let mut session = services.store.get_session(session_id).await?;
+    session.modified_action = SessionAction::Reconnected;
+    session.connection_id = connection_id.to_string();
+    tx.put_session(&mut session);
+    if let Some(game_id) = session.game_id.as_deref().filter(|g| !g.is_empty()) {
+        game_state::mark_player_as_connected(services, session_id, game_id, tx).await?;
+    }
+    Ok(())
+}
+
+/// The websocket closed: the session waits for a reconnect, then times out.
+pub async fn mark_session_as_pending(
+    services: &Services,
+    session_id: &str,
+    tx: &mut Transaction,
+) -> Result<()> {
+    let mut session = services.store.get_session(session_id).await?;
+    session.modified_action = SessionAction::PendingTimeout;
+    tx.put_session(&mut session);
+    if let Some(game_id) = session.game_id.as_deref().filter(|g| !g.is_empty()) {
+        game_state::mark_player_as_pending(services, session_id, game_id, tx).await?;
+    }
+    Ok(())
+}
+
+/// Runs after the disconnect timeout: destroys the session if it never reconnected.
+pub async fn check_session_timeout(services: &Services, session_id: &str) -> Result<()> {
+    let destroy = with_retry(|| async {
+        let session = match services.store.get_session(session_id).await {
+            Ok(s) => s,
+            Err(GameError::SessionNotFound(_)) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        if session.modified_action != SessionAction::PendingTimeout {
+            return Ok(false);
+        }
+        let seconds_since_disconnected = (Utc::now() - session.modified_at).as_seconds_f64();
+        tracing::info!(
+            seconds_since_disconnected,
+            seconds_timeout = services.config.disconnect_timeout_secs
+        );
+        Ok(seconds_since_disconnected >= services.config.disconnect_timeout_secs as f64)
+    })
+    .await?;
+
+    if destroy {
+        match destroy_session(services, session_id).await {
+            // Another timeout for the same session got there first (SQS can deliver one per
+            // disconnect, and delivers at least once). It's gone, which is what we wanted.
+            Err(GameError::SessionNotFound(_)) => {}
+            other => other?,
+        }
+    }
+    Ok(())
+}

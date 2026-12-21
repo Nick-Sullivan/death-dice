@@ -13,6 +13,7 @@
 
 profile.prof
 
-lambda/game/libs/python/*
-
 .ruff_cache/
+
+
+angus/*

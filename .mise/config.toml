@@ -4,33 +4,25 @@ uv = "latest"
 terraform = "1.15.5"
 flutter = "3.32.8-stable" # matches the Windows install used until now
 java = "17" # Android builds need a JDK with javac; matches CI (temurin 17)
+rust = "1.100.1" # game backend (server/)
+zig = "0.15.2" # cross-compiles the game Lambda for arm64 (used by cargo-lambda)
+"ubi:cargo-lambda/cargo-lambda" = "1.9.2"
 
 [env]
 _.python.venv = { path = ".venv", create = true }
-_.file = ".env" # PROJECT, WEBSOCKET_TABLE_NAME, GATEWAY_URL, PYTHONPATH
+_.file = ".env" # PYTHONPATH for the history and analytics code
 
-[tasks.setup]
-description = "Install Python dev deps and Lambda libs"
-depends = ["deps:lambda"]
+# Every task is <area>:<verb>, and areas share verbs: setup, test, lint, fmt, run, build.
+
+[tasks."py:setup"]
+description = "Install Python dev deps (uv sync)"
 run = "uv sync"
 
-[tasks."deps:lambda"]
-description = "Install game Lambda deps into lambda/game/libs/python (zipped by terraform)"
-run = "uv pip install -r lambda/game/libs/requirements.txt --target lambda/game/libs/python"
-
-[tasks."setup:browser"]
-description = "Install Playwright Chromium for browser tests"
-run = "playwright install --with-deps chromium"
-
-[tasks.test]
-description = "Run unit tests (offline, in-memory stores)"
+[tasks."py:test"]
+description = "Run the Python unit tests (offline, in-memory stores)"
 run = "pytest tests/unit_tests -q"
 
-[tasks."test:browser"]
-description = "Run Playwright browser tests against deployed stage"
-run = "pytest tests/browser_tests -n auto"
-
-[tasks.lint]
+[tasks."py:lint"]
 quiet = true
 description = "Lint and check formatting with ruff (same rules as VS Code). --fix to apply fixes"
 usage = 'flag "--fix" help="Apply safe lint fixes and reformat instead of just checking"'
@@ -42,14 +34,72 @@ else
 fi
 '''
 
-[tasks.fmt]
+[tasks."py:fmt"]
 description = "Sort imports and format with ruff (what VS Code does on organize imports + format)"
 run = "ruff check --select I --fix && ruff format"
+
+[tasks."py:profile"]
+description = "View profile.prof from a VS Code profiling run"
+run = "snakeviz profile.prof"
+
+[tasks."server:test"]
+description = "Run the Rust game backend's tests (offline)"
+dir = "server"
+run = "cargo test"
+
+[tasks."server:lint"]
+quiet = true
+description = "Clippy (warnings are errors) and a cargo fmt check. --fix to apply fixes"
+dir = "server"
+usage = 'flag "--fix" help="Apply clippy fixes and reformat instead of just checking"'
+run = '''
+if [ "$usage_fix" = "true" ]; then
+  cargo clippy --all-targets --fix --allow-dirty && cargo fmt --all && cargo clippy --all-targets -- -D warnings
+else
+  cargo clippy --all-targets -- -D warnings && cargo fmt --all -- --check
+fi
+'''
+
+[tasks."server:fmt"]
+description = "Format the Rust code (what VS Code does on save)"
+dir = "server"
+run = "cargo fmt --all"
+
+[tasks."server:run"]
+description = "Run the game backend locally (no AWS): website at http://localhost:8080, rigged dice on"
+env = { RIGGED_DICE_ENABLED = "true" }
+run = "cargo run --manifest-path server/Cargo.toml -p game-local"
+
+[tasks."server:build"]
+description = "Build the game Lambda for arm64 (terraform zips server/target/lambda/game-lambda/bootstrap)"
+dir = "server"
+run = "cargo lambda build --release --arm64 -p game-aws --bin game-lambda"
+
+[tasks."browser:setup"]
+description = "Install Playwright Chromium for the browser tests"
+run = "playwright install --with-deps chromium"
+
+[tasks."browser:test"]
+description = "Run the Playwright browser tests against deployed stage. --local runs them against a local server instead"
+quiet = true
+usage = 'flag "--local" help="Start a local game server (port 8765, 150 ms latency, rigged dice) and test against it"'
+run = '''
+if [ "$usage_local" != "true" ]; then
+  exec pytest tests/browser_tests -n auto
+fi
+# The latency stops the tests racing a backend that answers instantly
+cargo build --manifest-path server/Cargo.toml -p game-local
+RIGGED_DICE_ENABLED=true LATENCY_MS=150 PORT=8765 server/target/debug/game-local > /dev/null 2>&1 &
+server=$!
+trap "kill $server" EXIT
+sleep 1
+DD_URL=http://localhost:8765/ pytest tests/browser_tests -n auto
+'''
 
 [tasks."tf:plan"]
 quiet = true
 description = "Terraform plan, e.g. mise run tf:plan stage [--permanent]"
-depends = ["deps:lambda"]
+depends = ["server:build"]
 usage = '''
 arg "<env>" { choices "stage" "production" }
 flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
@@ -64,7 +114,7 @@ terraform -chdir=$dir init && terraform -chdir=$dir plan
 [tasks."tf:apply"]
 quiet = true
 description = "Terraform apply, e.g. mise run tf:apply stage [--permanent]"
-depends = ["deps:lambda"]
+depends = ["server:build"]
 usage = '''
 arg "<env>" { choices "stage" "production" }
 flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
@@ -124,7 +174,3 @@ run = "flutter test"
 description = "Run the Flutter app"
 dir = "flutter"
 run = "flutter run"
-
-[tasks.profile]
-description = "View profile.prof from a VS Code profiling run"
-run = "snakeviz profile.prof"

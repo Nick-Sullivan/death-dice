@@ -1,0 +1,5 @@
+# Same version as .mise/config.toml. Makes plain `cargo` and VS Code's rust-analyzer use it, not the older system Rust in /usr/bin.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt", "rust-src"]
+targets = ["aarch64-unknown-linux-gnu"]

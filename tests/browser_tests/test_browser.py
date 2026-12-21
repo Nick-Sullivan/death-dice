@@ -1,11 +1,12 @@
+import os
 from time import sleep
 
 from playwright.sync_api import BrowserContext, expect
 
 
 class GameSession:
-    #   URL = "http://127.0.0.1:5500/website"
-    URL = "http://death-dice-stage.s3-website-ap-southeast-2.amazonaws.com/"
+    # DD_URL points the tests elsewhere, e.g. the local server: mise run browser:test --local
+    URL = os.environ.get("DD_URL", "http://death-dice-stage.s3-website-ap-southeast-2.amazonaws.com/")
     # URL = "http://100percentofthetimehotspaghetti.com/dice.html"
     DEFAULT_TIMEOUT = 180_000  # milliseconds, time before tests fail
     DISCONNECT_TIMEOUT = 60_000  # milliseconds, time before a player is kicked if they disconnect

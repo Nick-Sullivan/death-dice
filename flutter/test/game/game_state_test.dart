@@ -69,7 +69,7 @@ void main() {
   });
 
   test('every server roll result has a client equivalent', () {
-    // Mirrors RollResultNote in lambda/game/layer/python/domain_models/roll_result.py
+    // Mirrors RollResultNote in server/crates/game-core/src/models.rs
     const serverValues = [
       '',
       'DUAL_WIELD',

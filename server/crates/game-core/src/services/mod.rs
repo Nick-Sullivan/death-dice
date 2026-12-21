@@ -1,0 +1,252 @@
+//! What the game does in response to each request: one function per action, grouped by what it
+//! changes (`websocket`, `session`, `game_state`). The rules live in `crate::rules`.
+
+pub mod game_state;
+pub mod session;
+pub mod websocket;
+
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use rand::Rng;
+use serde_json::{Map, Value, json};
+
+use crate::error::{GameError, Result};
+use crate::models::{GameState, public_player_id};
+use crate::store::{AfterCommit, ClientNotifier, EventPublisher, Store, Transaction};
+
+/// Settings read once at startup (environment variables in the Lambda).
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// Nicknames in `rules::SPECIAL_NAMES` get fixed dice. Stage and tests only.
+    pub rigged_dice_enabled: bool,
+    /// How long a disconnected player keeps their seat before their session is destroyed.
+    pub disconnect_timeout_secs: i64,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            rigged_dice_enabled: false,
+            disconnect_timeout_secs: 60,
+        }
+    }
+}
+
+/// Picks a random index below `n`.
+pub type Picker = Arc<dyn Fn(usize) -> usize + Send + Sync>;
+
+pub fn random_picker() -> Picker {
+    Arc::new(|n| rand::rng().random_range(0..n))
+}
+
+/// Everything the services need. Built once per process and shared by every request.
+#[derive(Clone)]
+pub struct Services {
+    pub store: Arc<dyn Store>,
+    pub notifier: Arc<dyn ClientNotifier>,
+    pub events: Arc<dyn EventPublisher>,
+    pub config: Config,
+    /// Chooses dice faces; tests replace it to force values.
+    pub pick: Picker,
+}
+
+impl Services {
+    pub fn new(
+        store: Arc<dyn Store>,
+        notifier: Arc<dyn ClientNotifier>,
+        events: Arc<dyn EventPublisher>,
+        config: Config,
+    ) -> Self {
+        Self {
+            store,
+            notifier,
+            events,
+            config,
+            pick: random_picker(),
+        }
+    }
+
+    /// Writes the transaction, then runs its after-commit work. An empty transaction writes nothing
+    /// and runs nothing.
+    pub async fn commit(&self, tx: Transaction) -> Result<()> {
+        if tx.ops.is_empty() {
+            return Ok(());
+        }
+        self.store.commit(tx.ops).await?;
+        for after in tx.after {
+            match after {
+                AfterCommit::NotifyGameState(game) => notify_game_state(self, &game).await?,
+                AfterCommit::Notify {
+                    connection_ids,
+                    message,
+                } => self.notifier.send(&connection_ids, &message).await,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Retries a read-modify-write when a conditional write loses a race :
+/// up to 30 attempts, with a short jittered pause so competing writers don't collide again.
+pub async fn with_retry<T, F, Fut>(mut attempt: F) -> Result<T>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T>>,
+{
+    const MAX_ATTEMPTS: u32 = 30;
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        match attempt().await {
+            Err(GameError::TransactionCanceled) if attempts < MAX_ATTEMPTS => {
+                tracing::info!("Transaction aborted");
+                // Capped at 50ms per wait (at most ~1.5s total) to stay well inside the Lambda timeout.
+                let cap = (0.01 * attempts as f64).min(0.05);
+                let wait = rand::rng().random_range(0.0..=cap);
+                tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Whether a message field is worth sending: not null, false, 0, or an empty string, list or object.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
+/// A message to clients: `{action, data?, error?, playerId?}`, leaving out empty fields.
+pub fn message(
+    action: &str,
+    data: Option<Value>,
+    error: Option<&str>,
+    player_id: Option<String>,
+) -> Value {
+    let mut m = Map::new();
+    if !action.is_empty() {
+        m.insert("action".into(), json!(action));
+    }
+    if let Some(d) = data.filter(truthy) {
+        m.insert("data".into(), d);
+    }
+    if let Some(e) = error.filter(|e| !e.is_empty()) {
+        m.insert("error".into(), json!(e));
+    }
+    if let Some(p) = player_id.filter(|p| !p.is_empty()) {
+        m.insert("playerId".into(), json!(p));
+    }
+    Value::Object(m)
+}
+
+pub async fn notify_connections(
+    services: &Services,
+    connection_ids: &[String],
+    action: &str,
+    data: Option<Value>,
+    error: Option<&str>,
+    player_id: Option<String>,
+) {
+    let msg = message(action, data, error, player_id);
+    services.notifier.send(connection_ids, &msg).await;
+}
+
+/// Sends a message to the current connection of each session.
+pub async fn notify_sessions(
+    services: &Services,
+    session_ids: &[String],
+    action: &str,
+    data: Value,
+) -> Result<()> {
+    let mut connection_ids = vec![];
+    for id in session_ids {
+        connection_ids.push(services.store.get_session(id).await?.connection_id);
+    }
+    notify_connections(services, &connection_ids, action, Some(data), None, None).await;
+    Ok(())
+}
+
+/// The `gameState` message everyone in a game receives. Only public player ids are ever included:
+/// session ids are secrets that would let others act as that player.
+pub fn game_state_message(game: &GameState) -> Value {
+    let mask = |id: &str, nickname: &Option<String>| -> Value {
+        if id == game.mr_eleven {
+            json!("Mr Eleven")
+        } else {
+            json!(nickname)
+        }
+    };
+
+    let mut players: Vec<Value> = game
+        .players
+        .iter()
+        .map(|p| {
+            let mut entry = Map::new();
+            entry.insert("id".into(), json!(public_player_id(&p.id)));
+            entry.insert("nickname".into(), mask(&p.id, &p.nickname));
+            entry.insert("turnFinished".into(), json!(p.finished));
+            entry.insert("winCount".into(), json!(p.win_counter));
+            entry.insert("rollResult".into(), json!(p.outcome.as_str()));
+            entry.insert(
+                "connectionStatus".into(),
+                json!(p.connection_status.as_str()),
+            );
+            if !p.rolls.is_empty() {
+                // All of a player's rolls combined into one list, as a JSON string (what clients expect).
+                let dice: Vec<Value> = p
+                    .rolls
+                    .iter()
+                    .flat_map(|r| &r.dice)
+                    .map(|d| json!(d))
+                    .collect();
+                entry.insert("rollTotal".into(), json!(crate::rules::total(&p.rolls)));
+                entry.insert(
+                    "diceValue".into(),
+                    json!(crate::wire_json::to_string(&Value::Array(dice))),
+                );
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    players.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+
+    let spectators: Vec<Value> = game
+        .spectators
+        .iter()
+        .map(|s| json!({"id": public_player_id(&s.id), "nickname": mask(&s.id, &s.nickname)}))
+        .collect();
+
+    json!({
+        "gameId": game.id,
+        "players": players,
+        "spectators": spectators,
+        "round": {"complete": game.round_finished},
+    })
+}
+
+/// Everyone in the game (players, then spectators) receives the new state.
+pub fn game_state_recipients(game: &GameState) -> Vec<String> {
+    game.players
+        .iter()
+        .map(|p| p.id.clone())
+        .chain(game.spectators.iter().map(|s| s.id.clone()))
+        .collect()
+}
+
+pub async fn notify_game_state(services: &Services, game: &GameState) -> Result<()> {
+    notify_sessions(
+        services,
+        &game_state_recipients(game),
+        "gameState",
+        game_state_message(game),
+    )
+    .await
+}

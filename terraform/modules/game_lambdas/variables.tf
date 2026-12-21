@@ -4,7 +4,7 @@ variable "prefix" {
 }
 
 variable "lambda_folder" {
-  description = "Location of the folder with lambda source code, expected to have a 'src' folder inside it"
+  description = "The Rust workspace (server/), with the Lambda built into target/lambda/game-lambda/bootstrap"
   type        = string
 }
 

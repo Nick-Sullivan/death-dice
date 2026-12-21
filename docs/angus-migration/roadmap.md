@@ -1,0 +1,26 @@
+# Angus migration: roadmap
+
+Background and reasoning: [analysis.md](analysis.md).
+
+Each batch gets its own plan. You test and confirm a batch before the next one starts.
+
+Decision: **the game backend is converted to Rust first.** The physics engine is therefore **Rapier in Rust** (on the server, and later as WebAssembly in the browser), not Node plus cannon.js.
+
+Each batch ends with something you can try yourself. "Stage" means you apply it to stage after approving the plan.
+
+| # | Batch | What changes | How you test it |
+|---|---|---|---|
+| 1 | **Convert the game Lambdas to Rust** | Port `lambda/game` (handlers, rules engine, cloud and local stores, unit tests) to Rust with cargo-lambda. **Same websocket protocol and same DynamoDB item shapes**, so history, analytics and both clients are unaffected. Terraform switches the runtime to `provided.al2023`. | `cargo test` (ported `given_/when_` tests plus a rules-parity test against the Python engine). On stage: play a game with the website and the Flutter app, run `mise run browser:test`, and check history Parquet still matches the Glue schema. |
+| 2 | **Backend groundwork** | `version` in every push; `connection_id` stored on players; parallel posts; memory setting; timing logs per command; Cognito JWT check for `accountId`; `/statistics` authorizer; analytics undercount and dedupe fixes; DynamoDB TTL. | CloudWatch timing logs before and after. A spoofed `accountId` is rejected. `/statistics` without a token returns 401. Backfilled `rounds_played` matches counts taken from Parquet. Existing clients still work. |
+| 3 | **Angus UI on the AWS backend (normal mode, local animation)** | A WebSocket adapter in place of `net.js`; a lobby, create and join via the backend; angus served from S3 by terraform. Dice values come from the server and are still animated on each phone. | Play on two or three phones against stage: join with a code, roll, finish rounds, reconnect after closing a tab. |
+| 4 | **Server physics, normal mode** | A Rapier throw sim in the Rust backend; `rollDice` broadcasts recorded frames; angus plays frames back instead of simulating. | Several phones side by side show identical throws and resting dice. Playwright compares die poses at rest across browsers. |
+| 5 | **Angus house rules** | A ruleset field on the game; port DONT_LOSE, cockring hands on any two 8s, benching on shower or finish-drink, and sub out after 5 losses. | Unit tests, plus rigged-dice nicknames on stage to force each case. |
+| 6 | **Player management** | Sub-out and back, kick, `drank` (tap the mug), rename, skins and mats. | Try each from the phones on stage. |
+| 7 | **Big screen** | A TV role that watches but isn't a player; layout with all areas. | Open on a laptop or TV next to the phones. |
+| 8 | **Stats and achievements** | Per-round `events[]` on the item; Glue schema; `TodayRounds` stream consumer plus live today totals in `/statistics`; lifetime and maximum stats; achievements on the server; remove Firebase. | Play rounds and see today's stats update in minutes. The next day's batch matches. Unlocks appear on the account. |
+| 9 | **CARNAGE MODE: shared table** | Snapshot plus event re-simulation on the server, with concurrent throws; knocks read from the server sim. | Several phones throw at once into one table, and every screen matches throughout. |
+| 10+ | **CARNAGE MODE power-ups**, a few per batch | Inventory and odds on the server; each power-up becomes a server physics event. | Force each power-up from a test panel on stage. |
+| 11 | **CM countdown and fate rolls** | `countdown_ends_at`, `finalizeRound`, an SQS backstop, and the fate phase. | Countdown resets when a power-up is used; a held snake-eyes or shower decides at round end. |
+| 12 | *(optional)* **Instant throws on the thrower's phone** | Rapier as WebAssembly in the browser predicts the thrower's own throw. | The throw starts with no delay and matches the server frames. |
+
+Batch order after 2 can change. Batches 4 and 5 are independent of each other.

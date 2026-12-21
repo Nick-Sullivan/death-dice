@@ -1,0 +1,183 @@
+//! The one entry point for every request, whatever carried it: an API Gateway websocket event in the
+//! Lambda, a frame on a local websocket, or a test. Routes by the same keys API Gateway uses
+//! (`$connect`, `$disconnect`, or the body's `action`).
+
+use serde_json::Value;
+
+use crate::error::{GameError, Result};
+use crate::services::{Services, game_state, session, websocket};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Request {
+    /// A websocket request. `route` is the API Gateway route key: `$connect`, `$disconnect`, or an action.
+    Websocket {
+        route: String,
+        connection_id: String,
+        body: Option<String>,
+    },
+    /// The disconnect timeout has passed for this session (an SQS message in AWS).
+    SessionTimeout { session_id: String },
+}
+
+impl Request {
+    pub fn connect(connection_id: &str) -> Self {
+        Self::Websocket {
+            route: "$connect".into(),
+            connection_id: connection_id.into(),
+            body: None,
+        }
+    }
+
+    pub fn disconnect(connection_id: &str) -> Self {
+        Self::Websocket {
+            route: "$disconnect".into(),
+            connection_id: connection_id.into(),
+            body: None,
+        }
+    }
+
+    /// A message from a client, routed by its `action` like API Gateway's `$request.body.action`.
+    pub fn message(connection_id: &str, body: &str) -> Self {
+        let route = serde_json::from_str::<Value>(body)
+            .ok()
+            .and_then(|v| v.get("action").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_default();
+        Self::Websocket {
+            route,
+            connection_id: connection_id.into(),
+            body: Some(body.into()),
+        }
+    }
+
+    pub fn session_timeout(session_id: &str) -> Self {
+        Self::SessionTimeout {
+            session_id: session_id.into(),
+        }
+    }
+}
+
+/// The status code a request ends with. API Gateway has no route responses configured, so clients never see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Ok,
+    /// The connection has no session, so there's nobody to act for.
+    Forbidden,
+    /// No route matched (only possible locally: API Gateway only invokes known routes).
+    NotFound,
+}
+
+impl Status {
+    pub fn code(self) -> u16 {
+        match self {
+            Status::Ok => 200,
+            Status::Forbidden => 403,
+            Status::NotFound => 404,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Router {
+    pub services: Services,
+}
+
+impl Router {
+    pub fn new(services: Services) -> Self {
+        Self { services }
+    }
+
+    pub async fn handle(&self, request: Request) -> Result<Status> {
+        let s = &self.services;
+        let (route, connection_id, body) = match request {
+            Request::SessionTimeout { session_id } => {
+                session::check_session_timeout(s, &session_id).await?;
+                return Ok(Status::Ok);
+            }
+            Request::Websocket {
+                route,
+                connection_id,
+                body,
+            } => (route, connection_id, body),
+        };
+        let cid = connection_id.as_str();
+        tracing::info!(route, connection_id = cid);
+
+        match route.as_str() {
+            "$connect" => {
+                websocket::create_connection(s, cid).await?;
+            }
+            "$disconnect" => websocket::destroy_connection(s, cid).await?,
+            "heartbeat" => {}
+            "getSession" => {
+                if websocket::get_session_id(s, cid).await?.is_none() {
+                    websocket::create_session_id(s, cid).await?;
+                }
+            }
+            "setSession" => {
+                let data = data(&body)?;
+                let session_id = data.get("sessionId").and_then(Value::as_str);
+                websocket::set_session_id(s, cid, session_id).await?;
+            }
+            // Everything else acts on the session bound to this connection, never a sessionId in the body.
+            "destroySession" | "setNickname" | "createGame" | "joinGame" | "newRound"
+            | "rollDice" | "startSpectating" | "stopSpectating" => {
+                let data = if matches!(route.as_str(), "setNickname" | "joinGame") {
+                    Some(data(&body)?)
+                } else {
+                    None
+                };
+                let Some(session_id) = websocket::lookup_session_id(s, cid).await else {
+                    return Ok(Status::Forbidden);
+                };
+                let sid = session_id.as_str();
+                tracing::info!(session_id = sid);
+                match route.as_str() {
+                    "destroySession" => session::destroy_session(s, sid).await?,
+                    "setNickname" => {
+                        let data = data.unwrap_or_default();
+                        let nickname = required_str(&data, "nickname")?;
+                        let account_id = data
+                            .get("accountId")
+                            .and_then(Value::as_str)
+                            .map(str::to_string);
+                        session::set_nickname(s, sid, account_id, nickname).await?;
+                    }
+                    "createGame" => {
+                        game_state::create_game(s, sid).await?;
+                    }
+                    "joinGame" => {
+                        let data = data.unwrap_or_default();
+                        let game_id = required_str(&data, "gameId")?.to_uppercase();
+                        game_state::join_game(s, sid, &game_id).await?;
+                    }
+                    "newRound" => game_state::new_round(s, sid).await?,
+                    "rollDice" => game_state::roll_dice(s, sid).await?,
+                    "startSpectating" => game_state::start_spectating(s, sid).await?,
+                    "stopSpectating" => game_state::stop_spectating(s, sid).await?,
+                    _ => unreachable!(),
+                }
+            }
+            _ => return Ok(Status::NotFound),
+        }
+        Ok(Status::Ok)
+    }
+}
+
+/// The request body's `data` object.
+fn data(body: &Option<String>) -> Result<serde_json::Map<String, Value>> {
+    let body = body
+        .as_deref()
+        .ok_or_else(|| GameError::BadRequest("missing body".into()))?;
+    let v: Value = serde_json::from_str(body)
+        .map_err(|e| GameError::BadRequest(format!("invalid JSON: {e}")))?;
+    match v.get("data") {
+        Some(Value::Object(m)) => Ok(m.clone()),
+        _ => Err(GameError::BadRequest("missing 'data'".into())),
+    }
+}
+
+fn required_str<'a>(data: &'a serde_json::Map<String, Value>, key: &str) -> Result<&'a str> {
+    data.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| GameError::BadRequest(format!("missing '{key}'")))
+}

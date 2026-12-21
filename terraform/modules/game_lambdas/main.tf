@@ -11,88 +11,60 @@ terraform {
 locals {
   lambdas = {
     "Connect" = {
-      name     = "${var.prefix}-Connect"
-      filename = "handler"
-      handler  = "handler.connect"
-      route    = "$connect"
+      name  = "${var.prefix}-Connect"
+      route = "$connect"
     },
     "GetSession" = {
-      name     = "${var.prefix}-GetSession"
-      filename = "handler"
-      handler  = "handler.get_session"
-      route    = "getSession"
+      name  = "${var.prefix}-GetSession"
+      route = "getSession"
     },
     "SetSession" = {
-      name     = "${var.prefix}-SetSession"
-      filename = "handler"
-      handler  = "handler.set_session"
-      route    = "setSession"
+      name  = "${var.prefix}-SetSession"
+      route = "setSession"
     },
     "DestroySession" = {
-      name     = "${var.prefix}-DestroySession"
-      filename = "handler"
-      handler  = "handler.destroy_session"
-      route    = "destroySession"
+      name  = "${var.prefix}-DestroySession"
+      route = "destroySession"
     },
     "Disconnect" = {
-      name     = "${var.prefix}-Disconnect"
-      filename = "handler"
-      handler  = "handler.disconnect"
-      route    = "$disconnect"
+      name  = "${var.prefix}-Disconnect"
+      route = "$disconnect"
     },
     "CreateGame" = {
-      name     = "${var.prefix}-CreateGame"
-      filename = "handler"
-      handler  = "handler.create_game"
-      route    = "createGame"
+      name  = "${var.prefix}-CreateGame"
+      route = "createGame"
     },
     "Heartbeat" = {
-      name     = "${var.prefix}-Heartbeat"
-      filename = "handler"
-      handler  = "handler.heartbeat"
-      route    = "heartbeat"
+      name  = "${var.prefix}-Heartbeat"
+      route = "heartbeat"
     },
     "JoinGame" = {
-      name     = "${var.prefix}-JoinGame"
-      filename = "handler"
-      handler  = "handler.join_game"
-      route    = "joinGame"
+      name  = "${var.prefix}-JoinGame"
+      route = "joinGame"
     },
     "NewRound" = {
-      name     = "${var.prefix}-NewRound"
-      filename = "handler"
-      handler  = "handler.new_round"
-      route    = "newRound"
+      name  = "${var.prefix}-NewRound"
+      route = "newRound"
     },
     "RollDice" = {
-      name     = "${var.prefix}-RollDice"
-      filename = "handler"
-      handler  = "handler.roll_dice"
-      route    = "rollDice"
+      name  = "${var.prefix}-RollDice"
+      route = "rollDice"
     },
     "SetNickname" = {
-      name     = "${var.prefix}-SetNickname"
-      filename = "handler"
-      handler  = "handler.set_nickname"
-      route    = "setNickname"
+      name  = "${var.prefix}-SetNickname"
+      route = "setNickname"
     },
     "StartSpectating" = {
-      name     = "${var.prefix}-StartSpectating"
-      filename = "handler"
-      handler  = "handler.start_spectating"
-      route    = "startSpectating"
+      name  = "${var.prefix}-StartSpectating"
+      route = "startSpectating"
     },
     "StopSpectating" = {
-      name     = "${var.prefix}-StopSpectating"
-      filename = "handler"
-      handler  = "handler.stop_spectating"
-      route    = "stopSpectating"
+      name  = "${var.prefix}-StopSpectating"
+      route = "stopSpectating"
     },
     "CheckSessionTimeout" = {
-      name     = "${var.prefix}-CheckSessionTimeout"
-      filename = "handler"
-      handler  = "handler.check_session_timeout"
-      route    = "checkSessionTimeout"
+      name  = "${var.prefix}-CheckSessionTimeout"
+      route = "checkSessionTimeout"
     },
   }
 }
@@ -105,53 +77,25 @@ resource "aws_cloudwatch_log_group" "all" {
   retention_in_days = 90
 }
 
-# Create the functions using the source code zips
+# Every function runs the same Rust binary (server/crates/game-aws), which routes on the event it gets.
+# Build it first with `mise run server:build` (tf:plan and tf:apply do this).
 
-data "archive_file" "libs" {
+data "archive_file" "bootstrap" {
   type        = "zip"
-  source_dir  = "${var.lambda_folder}/libs"
-  excludes    = ["**/__pycache__/**"]
-  output_path = "${var.lambda_folder}/zip/libs.zip"
-}
-
-data "archive_file" "layer" {
-  type        = "zip"
-  source_dir  = "${var.lambda_folder}/layer"
-  excludes    = ["**/__pycache__/**"]
-  output_path = "${var.lambda_folder}/zip/layer.zip"
-}
-
-data "archive_file" "all" {
-  for_each    = local.lambdas
-  type        = "zip"
-  source_file = "${var.lambda_folder}/handler/${each.value.filename}.py"
-  output_path = "${var.lambda_folder}/zip/${each.value.filename}.zip"
-}
-
-resource "aws_lambda_layer_version" "libs" {
-  filename            = data.archive_file.libs.output_path
-  layer_name          = "${var.prefix}-Libs"
-  compatible_runtimes = ["python3.12"]
-  source_code_hash    = data.archive_file.libs.output_base64sha256
-}
-
-resource "aws_lambda_layer_version" "layer" {
-  filename            = "${var.lambda_folder}/zip/layer.zip"
-  layer_name          = "${var.prefix}-Logic"
-  compatible_runtimes = ["python3.12"]
-  source_code_hash    = data.archive_file.layer.output_base64sha256
+  source_file = "${var.lambda_folder}/target/lambda/game-lambda/bootstrap"
+  output_path = "${var.lambda_folder}/target/lambda/game-lambda.zip"
 }
 
 resource "aws_lambda_function" "all" {
   for_each         = local.lambdas
-  filename         = "${var.lambda_folder}/zip/${each.value.filename}.zip"
+  filename         = data.archive_file.bootstrap.output_path
   function_name    = each.value.name
-  handler          = each.value.handler
-  layers           = [aws_lambda_layer_version.libs.arn, aws_lambda_layer_version.layer.arn]
+  handler          = "bootstrap"
   role             = aws_iam_role.role.arn
-  runtime          = "python3.12"
+  runtime          = "provided.al2023"
+  architectures    = ["arm64"]
   timeout          = 10
-  source_code_hash = data.archive_file.all[each.key].output_base64sha256
+  source_code_hash = data.archive_file.bootstrap.output_base64sha256
   depends_on       = [aws_cloudwatch_log_group.all, aws_iam_role_policy.role]
   environment {
     variables = {

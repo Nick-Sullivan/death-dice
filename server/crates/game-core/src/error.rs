@@ -6,7 +6,8 @@ use thiserror::Error;
 pub enum GameError {
     #[error("Unable to get game {0}")]
     GameNotFound(String),
-    #[error("Unable to get session {0}")]
+    /// Shows the public id: the session id is a secret and this message is logged.
+    #[error("Unable to get session {}", crate::models::public_player_id(.0))]
     SessionNotFound(String),
     #[error("Unable to get websocket connection {0}")]
     ConnectionNotFound(String),

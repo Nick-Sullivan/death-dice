@@ -265,13 +265,25 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void createGame() async {
-    await websocket.createPlayer(nameController.text, account.id);
+    await createPlayer();
     await websocket.createGame();
   }
 
   void joinGame() async {
-    await websocket.createPlayer(nameController.text, account.id);
+    await createPlayer();
     await websocket.joinGame(gameCodeController.text);
+  }
+
+  /// Without a token (say the refresh failed offline) the game still works,
+  /// but this player's rounds don't count towards their stats.
+  Future<void> createPlayer() async {
+    String? idToken;
+    try {
+      idToken = await cognito.getIdToken(username);
+    } catch (e) {
+      debugPrint("No ID token, playing anonymously: $e");
+    }
+    await websocket.createPlayer(nameController.text, account.id, idToken);
   }
 
   void onGameState(GameState gamestate) {

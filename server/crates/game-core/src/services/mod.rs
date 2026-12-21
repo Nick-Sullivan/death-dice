@@ -12,9 +12,11 @@ use std::time::Duration;
 use rand::Rng;
 use serde_json::{Map, Value, json};
 
+use crate::account::{AccountVerifier, NoAccounts};
 use crate::error::{GameError, Result};
 use crate::models::{GameState, public_player_id};
 use crate::store::{AfterCommit, ClientNotifier, EventPublisher, Store, Transaction};
+use crate::timing::{self, TimedNotifier, TimedStore};
 
 /// Settings read once at startup (environment variables in the Lambda).
 #[derive(Debug, Clone)]
@@ -50,6 +52,8 @@ pub struct Services {
     pub config: Config,
     /// Chooses dice faces; tests replace it to force values.
     pub pick: Picker,
+    /// Checks the ID token sent with `setNickname`. Nobody is verified unless this is replaced.
+    pub accounts: Arc<dyn AccountVerifier>,
 }
 
 impl Services {
@@ -60,11 +64,12 @@ impl Services {
         config: Config,
     ) -> Self {
         Self {
-            store,
-            notifier,
+            store: Arc::new(TimedStore(store)),
+            notifier: Arc::new(TimedNotifier(notifier)),
             events,
             config,
             pick: random_picker(),
+            accounts: Arc::new(NoAccounts),
         }
     }
 
@@ -88,7 +93,7 @@ impl Services {
     }
 }
 
-/// Retries a read-modify-write when a conditional write loses a race :
+/// Retries a read-modify-write when a conditional write loses a race:
 /// up to 30 attempts, with a short jittered pause so competing writers don't collide again.
 pub async fn with_retry<T, F, Fut>(mut attempt: F) -> Result<T>
 where
@@ -101,7 +106,7 @@ where
         attempts += 1;
         match attempt().await {
             Err(GameError::TransactionCanceled) if attempts < MAX_ATTEMPTS => {
-                tracing::info!("Transaction aborted");
+                timing::record(|s| s.retries += 1);
                 // Capped at 50ms per wait (at most ~1.5s total) to stay well inside the Lambda timeout.
                 let cap = (0.01 * attempts as f64).min(0.05);
                 let wait = rand::rng().random_range(0.0..=cap);
@@ -160,20 +165,6 @@ pub async fn notify_connections(
 }
 
 /// Sends a message to the current connection of each session.
-pub async fn notify_sessions(
-    services: &Services,
-    session_ids: &[String],
-    action: &str,
-    data: Value,
-) -> Result<()> {
-    let mut connection_ids = vec![];
-    for id in session_ids {
-        connection_ids.push(services.store.get_session(id).await?.connection_id);
-    }
-    notify_connections(services, &connection_ids, action, Some(data), None, None).await;
-    Ok(())
-}
-
 /// The `gameState` message everyone in a game receives. Only public player ids are ever included:
 /// session ids are secrets that would let others act as that player.
 pub fn game_state_message(game: &GameState) -> Value {
@@ -229,6 +220,9 @@ pub fn game_state_message(game: &GameState) -> Value {
         "players": players,
         "spectators": spectators,
         "round": {"complete": game.round_finished},
+        // The version this state was saved as. Messages can arrive out of order (two rolls at
+        // once), so clients ignore any with a lower version than one they've already shown.
+        "version": game.version,
     })
 }
 
@@ -241,12 +235,35 @@ pub fn game_state_recipients(game: &GameState) -> Vec<String> {
         .collect()
 }
 
+/// Sends the game state to everyone in the game. Connection ids come from the game item itself;
+/// only people saved before it stored them need a session read.
 pub async fn notify_game_state(services: &Services, game: &GameState) -> Result<()> {
-    notify_sessions(
+    let people = game
+        .players
+        .iter()
+        .map(|p| (&p.id, &p.connection_id))
+        .chain(game.spectators.iter().map(|s| (&s.id, &s.connection_id)));
+    let mut connection_ids = vec![];
+    for (session_id, connection_id) in people {
+        match connection_id {
+            Some(id) => connection_ids.push(id.clone()),
+            None => match services.store.get_session(session_id).await {
+                Ok(session) => connection_ids.push(session.connection_id),
+                // Their session has gone, so there's nobody to tell
+                Err(GameError::SessionNotFound(_)) => {}
+                Err(e) => return Err(e),
+            },
+        }
+    }
+    let message = game_state_message(game);
+    notify_connections(
         services,
-        &game_state_recipients(game),
+        &connection_ids,
         "gameState",
-        game_state_message(game),
+        Some(message),
+        None,
+        None,
     )
-    .await
+    .await;
+    Ok(())
 }

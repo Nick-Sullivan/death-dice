@@ -1,8 +1,16 @@
-output "lambdas" {
-  description = "Map of lambda objects"
-  value = {
-    for k, v in local.lambdas : k => merge(v, { uri = aws_lambda_function.all[k].invoke_arn })
-  }
+output "function_name" {
+  description = "Name of the game lambda function"
+  value       = aws_lambda_function.game.function_name
+}
+
+output "invoke_arn" {
+  description = "Invoke ARN of the game lambda function, for API Gateway"
+  value       = aws_lambda_function.game.invoke_arn
+}
+
+output "routes" {
+  description = "Websocket route keys the game lambda serves"
+  value       = local.routes
 }
 
 output "game_created_rule_name" {
@@ -12,5 +20,5 @@ output "game_created_rule_name" {
 
 output "function_names" {
   description = "Names of all game lambda functions"
-  value       = [for f in aws_lambda_function.all : f.function_name]
+  value       = [aws_lambda_function.game.function_name]
 }

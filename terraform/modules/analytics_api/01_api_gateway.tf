@@ -30,10 +30,12 @@ resource "aws_api_gateway_resource" "statistics" {
 }
 
 resource "aws_api_gateway_method" "statistics" {
-  rest_api_id   = aws_api_gateway_rest_api.api.id
-  resource_id   = aws_api_gateway_resource.statistics.id
-  http_method   = "POST"
-  authorization = "NONE"
+  rest_api_id = aws_api_gateway_rest_api.api.id
+  resource_id = aws_api_gateway_resource.statistics.id
+  http_method = "POST"
+  # Only a logged-in player, who gets their own stats (the handler reads the token's sub)
+  authorization = "COGNITO_USER_POOLS"
+  authorizer_id = aws_api_gateway_authorizer.api.id
 }
 
 resource "aws_api_gateway_method_response" "statistics_200" {
@@ -92,6 +94,8 @@ resource "aws_api_gateway_deployment" "api" {
       aws_api_gateway_resource.statistics.id,
       aws_api_gateway_method.statistics.id,
       aws_api_gateway_integration.statistics.id,
+      aws_api_gateway_method.statistics.authorization,
+      aws_api_gateway_authorizer.api.id,
     ]))
   }
 }

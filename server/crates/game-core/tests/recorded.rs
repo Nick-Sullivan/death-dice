@@ -249,7 +249,11 @@ fn game_state_messages_match_the_recorded_payloads() {
     let payloads = fixture("payloads");
     for case in payloads["game_states"].as_array().unwrap() {
         let game: GameState = serde_json::from_value(case["game"].clone()).unwrap();
-        assert_eq!(game_state_message(&game), case["data"]);
+        let mut message = game_state_message(&game);
+        // Added after these payloads were recorded
+        assert_eq!(message["version"], game.version);
+        message.as_object_mut().unwrap().remove("version");
+        assert_eq!(message, case["data"]);
         assert_eq!(
             serde_json::to_value(game_state_recipients(&game)).unwrap(),
             case["session_ids"]

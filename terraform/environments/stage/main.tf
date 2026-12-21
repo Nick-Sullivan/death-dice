@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "6.2.0"
     }
+    http = {
+      source  = "hashicorp/http"
+      version = "~> 3.5"
+    }
   }
   backend "s3" {
     bucket = "nicks-terraform-states"
@@ -64,6 +68,8 @@ module "game" {
   aws_account_id           = local.aws_account_id
   s3_database_history_name = local.permanent_output.s3_database_history_name
   rigged_dice_enabled      = true
+  cognito_user_pool_id     = local.permanent_output.cognito_user_pool_id
+  cognito_client_id        = local.permanent_output.cognito_client_id
 }
 
 # When the game history is uploaded to S3, start SQL queries

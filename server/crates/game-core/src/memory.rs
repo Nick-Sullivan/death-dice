@@ -66,7 +66,7 @@ impl Store for MemoryStore {
             .ok_or_else(|| GameError::ConnectionNotFound(connection_id.to_string()))
     }
 
-    async fn create_unique_game_id(&self) -> Result<String> {
+    async fn new_game_id(&self) -> Result<String> {
         let t = self.tables.lock().unwrap();
         let mut rng = rand::rng();
         loop {

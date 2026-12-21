@@ -12,7 +12,7 @@ use crate::store::{AfterCommit, Transaction};
 
 pub async fn create_game(services: &Services, session_id: &str) -> Result<GameState> {
     let (game, connection_id) = with_retry(|| async {
-        let game_id = services.store.create_unique_game_id().await?;
+        let game_id = services.store.new_game_id().await?;
         let mut session = services.store.get_session(session_id).await?;
         session.game_id = Some(game_id.clone());
         session.modified_action = SessionAction::JoinGame;
@@ -24,6 +24,7 @@ pub async fn create_game(services: &Services, session_id: &str) -> Result<GameSt
                 &session.id,
                 session.account_id.clone(),
                 session.nickname.clone(),
+                Some(session.connection_id.clone()),
             )],
             spectators: vec![],
             round_id: 0,
@@ -32,6 +33,7 @@ pub async fn create_game(services: &Services, session_id: &str) -> Result<GameSt
             modified_by: session.id.clone(),
             modified_at: chrono::Utc::now(),
             table: "Game".into(),
+            expires_at: None,
             version: 0,
         };
 
@@ -100,6 +102,7 @@ pub async fn join_game(
             &session.id,
             session.account_id.clone(),
             session.nickname.clone(),
+            Some(session.connection_id.clone()),
         ));
 
         let mut tx = Transaction::new();
@@ -118,13 +121,35 @@ pub async fn join_game(
 }
 
 /// Removes the session from a game, as part of a bigger transaction. The last one out deletes the game.
+/// The game, if the session is still in it. `None` when the game is gone (everyone left, or its
+/// TTL expired) or its code now belongs to a newer game without this session.
+async fn game_with(
+    services: &Services,
+    session_id: &str,
+    game_id: &str,
+) -> Result<Option<GameState>> {
+    match services.store.get_game(game_id).await {
+        Ok(game)
+            if game.players.iter().any(|p| p.id == session_id)
+                || game.spectators.iter().any(|s| s.id == session_id) =>
+        {
+            Ok(Some(game))
+        }
+        Ok(_) | Err(GameError::GameNotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Takes the session out of the game. Nothing to do if it's no longer there.
 pub async fn leave_game(
     services: &Services,
     session_id: &str,
     game_id: &str,
     tx: &mut Transaction,
 ) -> Result<()> {
-    let mut game = services.store.get_game(game_id).await?;
+    let Some(mut game) = game_with(services, session_id, game_id).await? else {
+        return Ok(());
+    };
     game.modified_action = GameAction::LeaveGame;
     game.modified_by = session_id.to_string();
 
@@ -148,24 +173,28 @@ pub async fn leave_game(
     Ok(())
 }
 
+/// The player (or spectator) is back, on a new connection.
+/// Returns whether the session is still in the game; if not, there was nothing to mark.
 pub async fn mark_player_as_connected(
     services: &Services,
     session_id: &str,
+    connection_id: &str,
     game_id: &str,
     tx: &mut Transaction,
-) -> Result<()> {
-    let mut game = services.store.get_game(game_id).await?;
+) -> Result<bool> {
+    let Some(mut game) = game_with(services, session_id, game_id).await? else {
+        return Ok(false);
+    };
     if let Some(player) = game.players.iter_mut().find(|p| p.id == session_id) {
         player.connection_status = ConnectionStatus::Connected;
-    } else if !game.spectators.iter().any(|s| s.id == session_id) {
-        return Err(GameError::Invalid(format!(
-            "session {session_id} is not in game {game_id}"
-        )));
+        player.connection_id = Some(connection_id.to_string());
+    } else if let Some(spectator) = game.spectators.iter_mut().find(|s| s.id == session_id) {
+        // Spectators have no connection status, but the game is still re-saved and re-sent.
+        spectator.connection_id = Some(connection_id.to_string());
     }
-    // (Spectators have no connection status, but the game is still re-saved and re-sent.)
     tx.put_game(&mut game);
     tx.then(AfterCommit::NotifyGameState(game));
-    Ok(())
+    Ok(true)
 }
 
 pub async fn mark_player_as_pending(
@@ -174,7 +203,9 @@ pub async fn mark_player_as_pending(
     game_id: &str,
     tx: &mut Transaction,
 ) -> Result<()> {
-    let mut game = services.store.get_game(game_id).await?;
+    let Some(mut game) = game_with(services, session_id, game_id).await? else {
+        return Ok(());
+    };
     let Some(player) = game.players.iter_mut().find(|p| p.id == session_id) else {
         return Ok(()); // spectators have no connection status to show
     };
@@ -274,6 +305,7 @@ pub async fn start_spectating(services: &Services, session_id: &str) -> Result<(
             id: player.id,
             account_id: player.account_id,
             nickname: player.nickname,
+            connection_id: player.connection_id,
         });
 
         if !game.round_finished && game.players.iter().all(|p| p.finished) {
@@ -306,6 +338,7 @@ pub async fn stop_spectating(services: &Services, session_id: &str) -> Result<()
             &spectator.id,
             spectator.account_id,
             spectator.nickname,
+            spectator.connection_id,
         ));
 
         let mut tx = Transaction::new();

@@ -123,23 +123,32 @@ class GameSession:
         assert self.roll_dice_btn.is_enabled()
 
     def start_spectating(self):
-        self.toggle_spectate_btn.click()
-        assert self.toggle_spectate_btn.is_disabled()
+        assert self._click_and_read("btnToggleSpectating", "btnToggleSpectating") == [True]
 
         self.toggle_spectate_btn.click(trial=True)  # wait for enabled
         expect(self.new_round_btn).to_be_disabled()
         expect(self.roll_dice_btn).to_be_disabled()
 
     def stop_spectating(self):
-        self.toggle_spectate_btn.click()
-        assert self.toggle_spectate_btn.is_disabled()
+        assert self._click_and_read("btnToggleSpectating", "btnToggleSpectating") == [True]
 
         self.toggle_spectate_btn.click(trial=True)  # wait for enabled
 
     def roll_dice(self):
-        self.roll_dice_btn.click()
-        assert self.new_round_btn.is_disabled()
-        assert self.roll_dice_btn.is_disabled()
+        assert self._click_and_read("btnRollDice", "btnNewRound", "btnRollDice") == [True, True]
+
+    def _click_and_read(self, button_id, *read_ids):
+        """Clicks the button and reads which of `read_ids` are disabled, in one JS task. The server's
+        reply (which may re-enable a button) can't land in between, so this checks what the page
+        does the moment it's clicked, however fast the backend answers."""
+        expect(self.page.locator(f"#{button_id}")).to_be_enabled()
+        return self.page.evaluate(
+            """([button, ids]) => {
+                document.getElementById(button).click();
+                return ids.map((id) => document.getElementById(id).disabled);
+            }""",
+            [button_id, list(read_ids)],
+        )
 
     def assert_result_text(self, text):
         result = self.page.locator(f"text={text}")

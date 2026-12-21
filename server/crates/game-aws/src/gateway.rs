@@ -24,16 +24,17 @@ impl GatewayNotifier {
 #[async_trait]
 impl ClientNotifier for GatewayNotifier {
     async fn send(&self, connection_ids: &[String], message: &Value) {
-        tracing::info!("sending notifications to {}", connection_ids.join(","));
         let data = Blob::new(game_core::wire_json::to_string(message));
-        for connection_id in connection_ids {
-            let result = self
-                .client
+        // All at once: each post is a network round trip, and nobody should wait for the others.
+        let posts = connection_ids.iter().map(|connection_id| {
+            self.client
                 .post_to_connection()
                 .connection_id(connection_id)
                 .data(data.clone())
                 .send()
-                .await;
+        });
+        let results = futures::future::join_all(posts).await;
+        for (connection_id, result) in connection_ids.iter().zip(results) {
             match result {
                 Ok(_) => {}
                 // The client has gone; it'll get the latest state when it reconnects.

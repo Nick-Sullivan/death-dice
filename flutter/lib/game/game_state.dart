@@ -47,7 +47,25 @@ class GameState {
   List<GameSpectator> spectators;
   GameRound round;
 
-  GameState(this.gameId, this.players, this.spectators, this.round);
+  /// The version this state was saved as; null from servers that don't send it.
+  int? version;
+
+  GameState(
+    this.gameId,
+    this.players,
+    this.spectators,
+    this.round, [
+    this.version,
+  ]);
+
+  /// Whether this is an older state of the same game than [shown]. Updates can
+  /// arrive out of order when people act at once.
+  bool isOlderThan(GameState? shown) {
+    if (shown == null || version == null || shown.version == null) {
+      return false;
+    }
+    return gameId == shown.gameId && version! < shown.version!;
+  }
 
   factory GameState.fromJson(Map<String, dynamic> map) {
     var players = <GamePlayer>[];
@@ -63,6 +81,7 @@ class GameState {
       players,
       spectators,
       GameRound.fromJson(map['round']),
+      map['version'],
     );
   }
 }

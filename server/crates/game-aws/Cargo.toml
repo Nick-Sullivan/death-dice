@@ -12,14 +12,22 @@ path = "src/bin/game_lambda.rs"
 game-core.workspace = true
 async-trait.workspace = true
 chrono.workspace = true
+futures.workspace = true
+jsonwebtoken.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
+tracing-subscriber = { workspace = true, features = ["json"] }
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-sdk-dynamodb = "1"
 aws-sdk-apigatewaymanagement = "1"
 aws-sdk-eventbridge = "1"
 lambda_runtime = "1"
+
+[dev-dependencies]
+# use_pem: the tests sign tokens with a PEM key
+jsonwebtoken = { workspace = true, features = ["use_pem"] }
+aws-smithy-mocks = "0.3"
+aws-sdk-apigatewaymanagement = { version = "1", features = ["test-util"] }

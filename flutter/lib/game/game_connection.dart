@@ -103,9 +103,17 @@ class GameConnection {
       _resolve(nicknameCompleter, true);
     } else if (action == GameAction.joinGame) {
       cache.gameId = map['data'];
+      cache.gameState =
+          null; // a new game (codes get reused) starts counting again
       _resolve(gameCompleter, true);
     } else if (action == GameAction.gameState) {
-      cache.gameState = GameState.fromJson(map['data']);
+      final state = GameState.fromJson(map['data']);
+      // Never go back to an older state of the game already on screen
+      if (state.isOlderThan(cache.gameState)) {
+        debugPrint('Ignoring game state v${state.version}');
+        return;
+      }
+      cache.gameState = state;
       if (gameStateCallback != null) {
         gameStateCallback!(cache.gameState!);
       }
@@ -195,7 +203,10 @@ class GameConnection {
     return _request(sessionCompleter, message);
   }
 
-  Future<bool> createPlayer(String name, String accountId) {
+  /// The server attaches the account only if [idToken] proves it; without
+  /// one, the player plays anonymously. `accountId` is still sent for
+  /// backends that predate token checks.
+  Future<bool> createPlayer(String name, String accountId, String? idToken) {
     debugPrint("Creating player");
     nicknameCompleter = Completer();
     var message = {
@@ -204,6 +215,7 @@ class GameConnection {
         "sessionId": cache.sessionId,
         "nickname": name,
         "accountId": accountId,
+        if (idToken != null) "idToken": idToken,
       },
     };
     return _request(nicknameCompleter, jsonEncode(message));

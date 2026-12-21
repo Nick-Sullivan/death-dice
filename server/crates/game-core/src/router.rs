@@ -5,7 +5,9 @@
 use serde_json::Value;
 
 use crate::error::{GameError, Result};
+use crate::models::public_player_id;
 use crate::services::{Services, game_state, session, websocket};
+use crate::timing::{self, ms};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
@@ -86,10 +88,46 @@ impl Router {
         Self { services }
     }
 
+    /// Handles one request and logs one line saying how it went and where the time went.
     pub async fn handle(&self, request: Request) -> Result<Status> {
+        let (route, connection_id) = match &request {
+            Request::SessionTimeout { .. } => ("sessionTimeout".to_string(), String::new()),
+            Request::Websocket {
+                route,
+                connection_id,
+                ..
+            } => (route.clone(), connection_id.clone()),
+        };
+        let start = std::time::Instant::now();
+        let (result, stats, cold) = timing::measure(self.route(request)).await;
+        let status = match &result {
+            Ok(s) => s.code().to_string(),
+            Err(_) => "error".to_string(),
+        };
+        let error = result.as_ref().err().map(ToString::to_string);
+        tracing::info!(
+            route = route.as_str(),
+            status = status.as_str(),
+            error = error.as_deref(),
+            cold,
+            total_ms = ms(start.elapsed()),
+            store_ms = ms(stats.store),
+            store_calls = stats.store_calls,
+            notify_ms = ms(stats.notify),
+            recipients = stats.recipients,
+            retries = stats.retries,
+            connection_id = connection_id.as_str(),
+            player = stats.player.as_deref(),
+            "request"
+        );
+        result
+    }
+
+    async fn route(&self, request: Request) -> Result<Status> {
         let s = &self.services;
         let (route, connection_id, body) = match request {
             Request::SessionTimeout { session_id } => {
+                timing::record(|st| st.player = Some(public_player_id(&session_id)));
                 session::check_session_timeout(s, &session_id).await?;
                 return Ok(Status::Ok);
             }
@@ -100,7 +138,6 @@ impl Router {
             } => (route, connection_id, body),
         };
         let cid = connection_id.as_str();
-        tracing::info!(route, connection_id = cid);
 
         match route.as_str() {
             "$connect" => {
@@ -130,16 +167,23 @@ impl Router {
                     return Ok(Status::Forbidden);
                 };
                 let sid = session_id.as_str();
-                tracing::info!(session_id = sid);
+                timing::record(|st| st.player = Some(public_player_id(sid)));
                 match route.as_str() {
                     "destroySession" => session::destroy_session(s, sid).await?,
                     "setNickname" => {
                         let data = data.unwrap_or_default();
                         let nickname = required_str(&data, "nickname")?;
                         let account_id = data
-                            .get("accountId")
+                            .get("idToken")
                             .and_then(Value::as_str)
-                            .map(str::to_string);
+                            .and_then(|token| s.accounts.verify(token));
+                        let claimed = data.get("accountId").and_then(Value::as_str);
+                        if account_id.is_none() && claimed.is_some_and(|a| !a.is_empty()) {
+                            tracing::info!(
+                                player = public_player_id(sid).as_str(),
+                                "accountId without a valid idToken: playing anonymously"
+                            );
+                        }
                         session::set_nickname(s, sid, account_id, nickname).await?;
                     }
                     "createGame" => {

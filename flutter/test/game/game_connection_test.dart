@@ -119,20 +119,33 @@ void main() {
       await session;
     });
 
-    test('createPlayer sends the nickname and account, and resolves', () async {
-      final result = game.createPlayer('Roib', 'account-1');
-      await settle();
-      expect(server.received.last, {
-        'action': 'setNickname',
-        'data': {
-          'sessionId': 'session-1',
-          'nickname': 'Roib',
-          'accountId': 'account-1',
-        },
-      });
+    test(
+      'createPlayer sends the nickname, account and token, and resolves',
+      () async {
+        final result = game.createPlayer('Roib', 'account-1', 'id-token');
+        await settle();
+        expect(server.received.last, {
+          'action': 'setNickname',
+          'data': {
+            'sessionId': 'session-1',
+            'nickname': 'Roib',
+            'accountId': 'account-1',
+            'idToken': 'id-token',
+          },
+        });
 
-      server.send({'action': 'setNickname', 'data': {}});
-      expect(await result, isTrue);
+        server.send({'action': 'setNickname', 'data': {}});
+        expect(await result, isTrue);
+      },
+    );
+
+    test('createPlayer without a token sends no idToken', () async {
+      game.createPlayer('Roib', 'account-1', null);
+      await settle();
+      expect(
+        (server.received.last['data'] as Map).containsKey('idToken'),
+        isFalse,
+      );
     });
 
     test('createGame and joinGame resolve with the game id', () async {
@@ -205,6 +218,42 @@ void main() {
       expect(latest?.gameId, 'ABCD');
       expect(latest?.players.single.nickname, 'Roib');
       expect(game.cache.gameState, same(latest));
+    });
+
+    Map<String, dynamic> stateMessage(String gameId, int version) => {
+      'action': 'gameState',
+      'data': {
+        'gameId': gameId,
+        'players': [],
+        'spectators': [],
+        'round': {'complete': false},
+        'version': version,
+      },
+    };
+
+    test('an older game state arriving late is ignored', () async {
+      final versions = <int?>[];
+      game.listenToGameState((state) => versions.add(state.version));
+
+      server.send(stateMessage('ABCD', 5));
+      server.send(stateMessage('ABCD', 4)); // overtaken by version 5
+      server.send(stateMessage('ABCD', 6));
+      await settle();
+
+      expect(versions, [5, 6]);
+      expect(game.cache.gameState?.version, 6);
+    });
+
+    test('joining another game starts counting versions again', () async {
+      final versions = <int?>[];
+      game.listenToGameState((state) => versions.add(state.version));
+
+      server.send(stateMessage('ABCD', 9));
+      server.send({'action': 'joinGame', 'data': 'WXYZ'});
+      server.send(stateMessage('WXYZ', 0));
+      await settle();
+
+      expect(versions, [9, 0]);
     });
 
     test('a server error goes to the error callback', () async {
@@ -284,7 +333,7 @@ void main() {
     });
 
     test('a failed nickname resolves false instead of hanging', () async {
-      final named = game.createPlayer('x', 'account-1');
+      final named = game.createPlayer('x', 'account-1', null);
       await settle();
 
       server.send({'action': 'setNickname', 'error': 'Invalid nickname'});

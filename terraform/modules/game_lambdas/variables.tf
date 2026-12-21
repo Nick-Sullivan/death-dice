@@ -44,3 +44,18 @@ variable "rigged_dice_enabled" {
   type        = bool
   default     = false
 }
+
+variable "cognito_user_pool_id" {
+  description = "The user pool whose ID tokens prove a player's account"
+  type        = string
+}
+
+variable "cognito_client_id" {
+  description = "The app client those ID tokens must be issued for"
+  type        = string
+}
+
+variable "cognito_jwks" {
+  description = "The user pool's public signing keys (its jwks.json)"
+  type        = string
+}

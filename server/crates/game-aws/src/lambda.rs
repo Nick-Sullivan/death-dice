@@ -16,7 +16,6 @@ pub fn requests_from_event(event: &Value) -> Result<Vec<Request>> {
                     .ok_or_else(|| bad("SQS record without a body"))?;
                 let message: Value = serde_json::from_str(body)
                     .map_err(|e| bad(&format!("SQS body isn't JSON: {e}")))?;
-                tracing::info!(%message);
                 let session_id = message["detail"]["session_id"]
                     .as_str()
                     .ok_or_else(|| bad("no detail.session_id"))?;

@@ -202,11 +202,20 @@ pub struct Player {
     pub outcome: RollResultNote,
     pub rolls: Vec<Roll>,
     pub connection_status: ConnectionStatus,
+    /// The websocket connection this player was last seen on, so messages need no session lookup.
+    /// Missing on items written before it was added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_id: Option<String>,
 }
 
 impl Player {
     /// A player as they join: no rolls, no streak, connected.
-    pub fn joining(id: &str, account_id: Option<String>, nickname: Option<String>) -> Self {
+    pub fn joining(
+        id: &str,
+        account_id: Option<String>,
+        nickname: Option<String>,
+        connection_id: Option<String>,
+    ) -> Self {
         Self {
             id: id.to_string(),
             account_id,
@@ -216,6 +225,7 @@ impl Player {
             outcome: RollResultNote::None,
             rolls: vec![],
             connection_status: ConnectionStatus::Connected,
+            connection_id,
         }
     }
 }
@@ -225,6 +235,9 @@ pub struct Spectator {
     pub id: String,
     pub account_id: Option<String>,
     pub nickname: Option<String>,
+    /// As on `Player`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_id: Option<String>,
 }
 
 fn game_table() -> String {
@@ -250,6 +263,10 @@ pub struct GameState {
     pub modified_at: DateTime<Utc>,
     #[serde(default = "game_table")]
     pub table: String,
+    /// When DynamoDB may delete the item (epoch seconds, its TTL attribute). Every write pushes it
+    /// out; items written before TTL existed have none and are never deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
     pub version: i64,
 }
 
@@ -265,6 +282,10 @@ pub struct SessionItem {
     pub nickname: Option<String>,
     #[serde(default = "connection_table")]
     pub table: String,
+    /// When DynamoDB may delete the item (epoch seconds, its TTL attribute). Every write pushes it
+    /// out; items written before TTL existed have none and are never deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
     pub version: i64,
 }
 
@@ -279,6 +300,7 @@ impl SessionItem {
             game_id: None,
             nickname: None,
             table: connection_table(),
+            expires_at: None,
             version: 0,
         }
     }
@@ -290,6 +312,10 @@ pub struct WebsocketConnectionItem {
     pub session_id: Option<String>,
     #[serde(with = "time_serde")]
     pub modified_at: DateTime<Utc>,
+    /// When DynamoDB may delete the item (epoch seconds, its TTL attribute). Every write pushes it
+    /// out; items written before TTL existed have none and are never deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
     pub version: i64,
 }
 
@@ -336,8 +362,24 @@ fn roll_from_attr(a: &Attr) -> Result<Roll> {
     Ok(Roll { dice })
 }
 
+/// Adds `expires_at` only when set, so items written before TTL existed round-trip unchanged.
+fn with_expiry(mut item: Item, expires_at: Option<i64>) -> Item {
+    if let Some(t) = expires_at {
+        item.insert("expires_at".into(), Attr::n(t));
+    }
+    item
+}
+
+/// Adds `connection_id` only when known, so items written before it existed round-trip unchanged.
+fn with_connection_id(mut m: Item, connection_id: &Option<String>) -> Attr {
+    if let Some(id) = connection_id {
+        m.insert("connection_id".into(), Attr::s(id));
+    }
+    Attr::M(m)
+}
+
 fn player_to_attr(p: &Player) -> Attr {
-    Attr::M(
+    with_connection_id(
         [
             ("id".into(), Attr::s(&p.id)),
             ("account_id".into(), Attr::opt_s(&p.account_id)),
@@ -355,6 +397,7 @@ fn player_to_attr(p: &Player) -> Attr {
             ),
         ]
         .into(),
+        &p.connection_id,
     )
 }
 
@@ -374,17 +417,19 @@ fn player_from_attr(a: &Attr) -> Result<Player> {
             .map(roll_from_attr)
             .collect::<Result<_>>()?,
         connection_status: ConnectionStatus::parse(&r.s("connection_status")?)?,
+        connection_id: r.opt_s("connection_id")?,
     })
 }
 
 fn spectator_to_attr(s: &Spectator) -> Attr {
-    Attr::M(
+    with_connection_id(
         [
             ("id".into(), Attr::s(&s.id)),
             ("account_id".into(), Attr::opt_s(&s.account_id)),
             ("nickname".into(), Attr::opt_s(&s.nickname)),
         ]
         .into(),
+        &s.connection_id,
     )
 }
 
@@ -395,12 +440,13 @@ fn spectator_from_attr(a: &Attr) -> Result<Spectator> {
         id: r.s("id")?,
         account_id: r.opt_s("account_id")?,
         nickname: r.opt_s("nickname")?,
+        connection_id: r.opt_s("connection_id")?,
     })
 }
 
 impl GameState {
     pub fn to_item(&self) -> Item {
-        [
+        let item: Item = [
             ("id".into(), Attr::s(&self.id)),
             ("mr_eleven".into(), Attr::s(&self.mr_eleven)),
             (
@@ -425,7 +471,8 @@ impl GameState {
             ("table".into(), Attr::s(&self.table)),
             ("version".into(), Attr::n(self.version)),
         ]
-        .into()
+        .into();
+        with_expiry(item, self.expires_at)
     }
 
     pub fn from_item(item: &Item) -> Result<Self> {
@@ -449,6 +496,7 @@ impl GameState {
             modified_by: r.opt_s("modified_by")?.unwrap_or_default(),
             modified_at: parse_time(&r.s("modified_at")?)?,
             table: r.opt_s("table")?.unwrap_or_else(game_table),
+            expires_at: r.opt_n("expires_at")?,
             version: r.n("version")?,
         })
     }
@@ -456,7 +504,7 @@ impl GameState {
 
 impl SessionItem {
     pub fn to_item(&self) -> Item {
-        [
+        let item: Item = [
             ("id".into(), Attr::s(&self.id)),
             ("connection_id".into(), Attr::s(&self.connection_id)),
             (
@@ -473,7 +521,8 @@ impl SessionItem {
             ("table".into(), Attr::s(&self.table)),
             ("version".into(), Attr::n(self.version)),
         ]
-        .into()
+        .into();
+        with_expiry(item, self.expires_at)
     }
 
     pub fn from_item(item: &Item) -> Result<Self> {
@@ -487,6 +536,7 @@ impl SessionItem {
             game_id: r.opt_s("game_id")?,
             nickname: r.opt_s("nickname")?,
             table: r.opt_s("table")?.unwrap_or_else(connection_table),
+            expires_at: r.opt_n("expires_at")?,
             version: r.n("version")?,
         })
     }
@@ -498,12 +548,13 @@ impl WebsocketConnectionItem {
             connection_id: connection_id.to_string(),
             session_id: None,
             modified_at: Utc::now(),
+            expires_at: None,
             version: 0,
         }
     }
 
     pub fn to_item(&self) -> Item {
-        [
+        let item: Item = [
             ("connection_id".into(), Attr::s(&self.connection_id)),
             ("session_id".into(), Attr::opt_s(&self.session_id)),
             (
@@ -512,7 +563,8 @@ impl WebsocketConnectionItem {
             ),
             ("version".into(), Attr::n(self.version)),
         ]
-        .into()
+        .into();
+        with_expiry(item, self.expires_at)
     }
 
     pub fn from_item(item: &Item) -> Result<Self> {
@@ -521,6 +573,7 @@ impl WebsocketConnectionItem {
             connection_id: r.s("connection_id")?,
             session_id: r.opt_s("session_id")?,
             modified_at: parse_time(&r.s("modified_at")?)?,
+            expires_at: r.opt_n("expires_at")?,
             version: r.n("version")?,
         })
     }

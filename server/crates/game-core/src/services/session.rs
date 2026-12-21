@@ -94,10 +94,16 @@ pub async fn mark_session_as_connected(
     let mut session = services.store.get_session(session_id).await?;
     session.modified_action = SessionAction::Reconnected;
     session.connection_id = connection_id.to_string();
-    tx.put_session(&mut session);
-    if let Some(game_id) = session.game_id.as_deref().filter(|g| !g.is_empty()) {
-        game_state::mark_player_as_connected(services, session_id, game_id, tx).await?;
+    if let Some(game_id) = session.game_id.clone().filter(|g| !g.is_empty()) {
+        let in_game =
+            game_state::mark_player_as_connected(services, session_id, connection_id, &game_id, tx)
+                .await?;
+        if !in_game {
+            // The game expired (or its code was reused): back to the home screen, not an error
+            session.game_id = None;
+        }
     }
+    tx.put_session(&mut session);
     Ok(())
 }
 

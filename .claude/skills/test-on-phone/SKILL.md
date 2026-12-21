@@ -1,6 +1,6 @@
 ---
 name: test-on-phone
-description: Build the death-dice Flutter app in WSL and install it on Nick's Pixel over wireless debugging, then smoke-test it. Use when asked to try, test or check the app on the phone/device, or to confirm a Flutter change works for real.
+description: Build the death-dice Flutter app in WSL and install it on Nick's Pixel over wireless debugging or on the Windows Android emulator, then drive and smoke-test it. Use when asked to try, test or check the app on the phone, device or emulator, to play as a logged-in test account, or to confirm a Flutter change works for real.
 ---
 
 # Testing the death-dice app on the phone
@@ -69,6 +69,38 @@ ADB=/mnt/c/Users/nickd/AppData/Local/Android/Sdk/platform-tools/adb.exe
 - Logs: `"$ADB" -s <serial> logcat --pid=$("$ADB" -s <serial> shell pidof com.death_dice | tr -d '\r') -d | tail`
 - `adb shell input text` goes through the device shell: `<`, `>`, `|`, `(`, quotes and spaces
   get interpreted; type plain words, or `%s` for a space.
+
+## Emulator (no phone needed)
+
+Use the Windows emulator for unattended runs, and to play as a logged-in test player
+(`death-dice-review@example.com`; its passwords are in Nick's notes, or ask him) against
+whichever backend `flutter/.env` points at.
+
+```
+cd /mnt/c/Users/nickd && (nohup /mnt/c/Users/nickd/AppData/Local/Android/Sdk/emulator/emulator.exe \
+  -avd Pixel_3a_API_34_extension_level_7_x86_64 -no-snapshot-save -no-boot-anim > <scratch>/emulator.log 2>&1 &)
+for i in $(seq 1 40); do s=$("$ADB" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); [ "$s" = 1 ] && break; sleep 5; done
+"$ADB" -s emulator-5554 install -r "$(wslpath -w flutter/build/app/outputs/flutter-apk/app-debug.apk)"
+"$ADB" -s emulator-5554 shell monkey -p com.death_dice -c android.intent.category.LAUNCHER 1
+...
+"$ADB" -s emulator-5554 emu kill        # when done
+```
+
+- **If it exits at once (code 21) with nothing useful in the log,** run it in the foreground
+  with `-verbose` and read the `USER_ERROR` line. So far that has been
+  `Not enough disk space`: the Windows C: drive was full (`df -h /mnt/c`). Don't free space
+  yourself. Tell Nick: WSL's own disk image lives on C: too.
+- `multiinstance.lock` in the AVD folder stays there even after a clean `emu kill`. It's normal
+  and doesn't stop the next start.
+- The emulator is Windows software. Run it from a Windows directory (`/mnt/c/...`), and remember
+  that `tasklist.exe` isn't on the WSL PATH.
+- **Driving the UI:** `SP=<scratch> . .claude/skills/test-on-phone/scripts/ui.sh`, then `dump`
+  to list what's on screen, `tap "New round"`, and `shot name`. For example, play rounds until
+  the Roll button is gone:
+  `dump >/dev/null; tap "New round"; sleep 2; dump | grep -q "'Roll dice' Button.*clickable" && tap "Roll dice"`.
+- **Logging in:** tap the email field, `input text 'address'`, tap the password field,
+  `input text 'password'`, then `input keyevent 111` to close the keyboard so `Log in` can be
+  seen, then `dump` and `tap "Log in"`.
 
 ## Smoke test after a change
 

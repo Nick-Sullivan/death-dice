@@ -40,8 +40,8 @@ impl Store for StaleSessionOnce {
     async fn get_connection(&self, connection_id: &str) -> Result<WebsocketConnectionItem> {
         self.inner.get_connection(connection_id).await
     }
-    async fn create_unique_game_id(&self) -> Result<String> {
-        self.inner.create_unique_game_id().await
+    async fn new_game_id(&self) -> Result<String> {
+        self.inner.new_game_id().await
     }
     async fn commit(&self, ops: Vec<WriteOp>) -> Result<()> {
         self.inner.commit(ops).await

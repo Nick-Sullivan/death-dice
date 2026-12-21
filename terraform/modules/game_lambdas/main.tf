@@ -9,76 +9,35 @@ terraform {
 }
 
 locals {
-  lambdas = {
-    "Connect" = {
-      name  = "${var.prefix}-Connect"
-      route = "$connect"
-    },
-    "GetSession" = {
-      name  = "${var.prefix}-GetSession"
-      route = "getSession"
-    },
-    "SetSession" = {
-      name  = "${var.prefix}-SetSession"
-      route = "setSession"
-    },
-    "DestroySession" = {
-      name  = "${var.prefix}-DestroySession"
-      route = "destroySession"
-    },
-    "Disconnect" = {
-      name  = "${var.prefix}-Disconnect"
-      route = "$disconnect"
-    },
-    "CreateGame" = {
-      name  = "${var.prefix}-CreateGame"
-      route = "createGame"
-    },
-    "Heartbeat" = {
-      name  = "${var.prefix}-Heartbeat"
-      route = "heartbeat"
-    },
-    "JoinGame" = {
-      name  = "${var.prefix}-JoinGame"
-      route = "joinGame"
-    },
-    "NewRound" = {
-      name  = "${var.prefix}-NewRound"
-      route = "newRound"
-    },
-    "RollDice" = {
-      name  = "${var.prefix}-RollDice"
-      route = "rollDice"
-    },
-    "SetNickname" = {
-      name  = "${var.prefix}-SetNickname"
-      route = "setNickname"
-    },
-    "StartSpectating" = {
-      name  = "${var.prefix}-StartSpectating"
-      route = "startSpectating"
-    },
-    "StopSpectating" = {
-      name  = "${var.prefix}-StopSpectating"
-      route = "stopSpectating"
-    },
-    "CheckSessionTimeout" = {
-      name  = "${var.prefix}-CheckSessionTimeout"
-      route = "checkSessionTimeout"
-    },
-  }
+  function_name = "${var.prefix}-Game"
+  # Every websocket route goes to the one function, which routes on the event it gets
+  routes = [
+    "$connect",
+    "$disconnect",
+    "heartbeat",
+    "getSession",
+    "setSession",
+    "destroySession",
+    "setNickname",
+    "createGame",
+    "joinGame",
+    "newRound",
+    "rollDice",
+    "startSpectating",
+    "stopSpectating",
+  ]
 }
 
-# Logging for all lambda invocations, print statements will appear here
+# Logging for every invocation
 
-resource "aws_cloudwatch_log_group" "all" {
-  for_each          = local.lambdas
-  name              = "/aws/lambda/${each.value.name}"
+resource "aws_cloudwatch_log_group" "game" {
+  name              = "/aws/lambda/${local.function_name}"
   retention_in_days = 90
 }
 
-# Every function runs the same Rust binary (server/crates/game-aws), which routes on the event it gets.
-# Build it first with `mise run server:build` (tf:plan and tf:apply do this).
+# One function for every route and for the disconnect-timeout queue: any warm instance can serve
+# any request, so far fewer requests pay for a cold start. It runs the Rust binary in
+# server/crates/game-aws. Build it first with `mise run server:build` (tf:plan and tf:apply do this).
 
 data "archive_file" "bootstrap" {
   type        = "zip"
@@ -86,17 +45,21 @@ data "archive_file" "bootstrap" {
   output_path = "${var.lambda_folder}/target/lambda/game-lambda.zip"
 }
 
-resource "aws_lambda_function" "all" {
-  for_each         = local.lambdas
+resource "aws_lambda_function" "game" {
   filename         = data.archive_file.bootstrap.output_path
-  function_name    = each.value.name
+  function_name    = local.function_name
   handler          = "bootstrap"
   role             = aws_iam_role.role.arn
   runtime          = "provided.al2023"
   architectures    = ["arm64"]
+  memory_size      = 1024 # more CPU: the first DynamoDB call (TLS setup) dominates a cold start
   timeout          = 10
   source_code_hash = data.archive_file.bootstrap.output_base64sha256
-  depends_on       = [aws_cloudwatch_log_group.all, aws_iam_role_policy.role]
+  depends_on       = [aws_cloudwatch_log_group.game, aws_iam_role_policy.role]
+  # The binary writes one JSON object per line (see game_lambda.rs), so Logs Insights can query its fields
+  logging_config {
+    log_format = "JSON"
+  }
   environment {
     variables = {
       "PROJECT" : var.prefix,
@@ -104,6 +67,9 @@ resource "aws_lambda_function" "all" {
       "WEBSOCKET_TABLE_NAME" : var.websocket_table_name,
       "DISCONNECT_TIMEOUT" : aws_sqs_queue.websocket_disconnected_queue.delay_seconds,
       "RIGGED_DICE_ENABLED" : tostring(var.rigged_dice_enabled),
+      "COGNITO_USER_POOL_ID" : var.cognito_user_pool_id,
+      "COGNITO_CLIENT_ID" : var.cognito_client_id,
+      "COGNITO_JWKS" : jsonencode(jsondecode(var.cognito_jwks)), # minified
     }
   }
 }
@@ -131,7 +97,6 @@ data "aws_iam_policy_document" "access_dynamodb" {
       "dynamodb:GetItem",
       "dynamodb:PutItem",
       "dynamodb:Query",
-      "dynamodb:Scan",
       "dynamodb:UpdateItem",
     ]
     effect    = "Allow"
@@ -182,7 +147,7 @@ data "aws_iam_policy_document" "logging" {
   statement {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     effect    = "Allow"
-    resources = [for g in aws_cloudwatch_log_group.all : "${g.arn}:*"]
+    resources = ["${aws_cloudwatch_log_group.game.arn}:*"]
   }
 }
 
@@ -306,7 +271,7 @@ data "aws_iam_policy_document" "websocket_disconnected_queue" {
 
 resource "aws_lambda_event_source_mapping" "check_session_timeout" {
   event_source_arn = aws_sqs_queue.websocket_disconnected_queue.arn
-  function_name    = aws_lambda_function.all["CheckSessionTimeout"].function_name # resource ref so the function is created first
+  function_name    = aws_lambda_function.game.function_name
   batch_size       = 1
 }
 

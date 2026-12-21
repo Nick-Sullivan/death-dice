@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use game_aws::account::CognitoVerifier;
 use game_aws::dynamo::DynamoStore;
 use game_aws::events::EventBridgePublisher;
 use game_aws::gateway::GatewayNotifier;
@@ -16,11 +17,16 @@ fn env(key: &str) -> String {
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
+    // One JSON object per line, fields at the top level, so CloudWatch Logs Insights can query
+    // them directly (e.g. `stats pct(total_ms, 95) by route`). The function's log format is JSON.
     tracing_subscriber::fmt()
+        .json()
+        .flatten_event(true)
+        .with_current_span(false)
+        .with_span_list(false)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
-        .with_ansi(false)
         .without_time() // CloudWatch adds its own
         .init();
 
@@ -36,7 +42,7 @@ async fn main() -> Result<(), Error> {
             .parse()
             .expect("DISCONNECT_TIMEOUT is a number"),
     };
-    let services = Services::new(
+    let mut services = Services::new(
         Arc::new(DynamoStore::new(
             aws_sdk_dynamodb::Client::new(&aws),
             project.clone(),
@@ -51,6 +57,14 @@ async fn main() -> Result<(), Error> {
         )),
         config,
     );
+    services.accounts = Arc::new(
+        CognitoVerifier::new(
+            &env("COGNITO_JWKS"),
+            &env("COGNITO_USER_POOL_ID"),
+            &env("COGNITO_CLIENT_ID"),
+        )
+        .expect("the COGNITO_* variables describe the user pool"),
+    );
     let router = Router::new(services);
 
     lambda_runtime::run(service_fn(|event: LambdaEvent<Value>| {
@@ -58,8 +72,13 @@ async fn main() -> Result<(), Error> {
         async move {
             let mut code = 200;
             for request in requests_from_event(&event.payload)? {
-                // An error fails the invocation.
-                code = router.handle(request).await?.code();
+                // An error fails the invocation. Its message (never the debug form, which could hold
+                // a session id) is what the runtime logs; the router has already logged the request.
+                code = router
+                    .handle(request)
+                    .await
+                    .map_err(|e| Error::from(e.to_string()))?
+                    .code();
             }
             Ok::<Value, Error>(json!({"statusCode": code}))
         }

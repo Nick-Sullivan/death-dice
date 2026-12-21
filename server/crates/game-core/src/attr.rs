@@ -79,6 +79,14 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// A number that may be NULL or missing (None).
+    pub fn opt_n(&self, key: &str) -> Result<Option<i64>> {
+        match self.item.get(key) {
+            None | Some(Attr::Null(_)) => Ok(None),
+            _ => self.n(key).map(Some),
+        }
+    }
+
     pub fn n_or(&self, key: &str, default: i64) -> Result<i64> {
         match self.item.get(key) {
             None | Some(Attr::Null(_)) => Ok(default),

@@ -147,14 +147,8 @@
                   ]
               },
               "metrics": [
-                  [ { "expression": "RUNNING_SUM(m1+m2+m3+m4+m5+m6+m7+m8+m9+m10+m11)", "id": "e1", "label": "Cumulative Processing Time", "region": "ap-southeast-2" } ],
-                  [ "AWS/Lambda", "Duration", "FunctionName", "${name}-Connect", "Resource", "${name}-Connect", { "id": "m1", "visible": false } ],
-                  [ "...", "${name}-CreateGame", ".", "${name}-CreateGame", { "id": "m2", "visible": false } ],
-                  [ "...", "${name}-Disconnect", ".", "${name}-Disconnect", { "id": "m3", "visible": false } ],
-                  [ "...", "${name}-JoinGame", ".", "${name}-JoinGame", { "id": "m4", "visible": false } ],
-                  [ "...", "${name}-NewRound", ".", "${name}-NewRound", { "id": "m5", "visible": false } ],
-                  [ "...", "${name}-RollDice", ".", "${name}-RollDice", { "id": "m6", "visible": false } ],
-                  [ "...", "${name}-SetNickname", ".", "${name}-SetNickname", { "id": "m7", "visible": false } ],
+                  [ { "expression": "RUNNING_SUM(m1+m8+m9+m10+m11)", "id": "e1", "label": "Cumulative Processing Time", "region": "ap-southeast-2" } ],
+                  [ "AWS/Lambda", "Duration", "FunctionName", "${name}-Game", "Resource", "${name}-Game", { "id": "m1", "visible": false } ],
                   [ ".", ".", ".", "${name}-ExtractAndTransform", { "id": "m8", "visible": false } ],
                   [ "...", "${name_analytics}-CacheResult", { "id": "m9", "visible": false } ],
                   [ "...", "${name_analytics}-GetStatistics", { "id": "m10", "visible": false } ],
@@ -384,4 +378,4 @@
           }
       }
   ]
-}
+}

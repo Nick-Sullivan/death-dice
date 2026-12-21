@@ -1,20 +1,35 @@
 -- Note, due to DISTINCT these aggregations are not correct for players without accounts
 
 WITH 
+  -- One row per write. A retried Extract or Transform can store the same write twice; copies share
+  -- the game, version, timestamp (to the microsecond) and event type, which no two writes do.
+  -- date_id is in the partition so the date filter below still reads only that day's files.
+  game_unique AS (
+    SELECT * FROM (
+      SELECT
+        game.*,
+        ROW_NUMBER() OVER (
+          PARTITION BY date_id, id, version, modified_at, meta_event_type
+        ) AS copy_number
+      FROM
+        game
+    )
+    WHERE copy_number = 1
+  ),
   game_per_player AS (
     SELECT 
-      game.*,
+      game_unique.*,
       player
     FROM 
-      game
+      game_unique
       CROSS JOIN UNNEST(players) AS t(player)
   ),
   game_per_spectator AS (
     SELECT 
-      game.*,
+      game_unique.*,
       spectator
     FROM 
-      game
+      game_unique
       CROSS JOIN UNNEST(spectators) AS t(spectator)
   ),
   games_played AS (
@@ -53,7 +68,8 @@ WITH
       date_id,
       player.account_id AS account_id,
       CONCAT('outcome_', LOWER(player.outcome)) AS metric,
-      COUNT( DISTINCT round_id ) AS count
+      -- round_id restarts in every game, so count (game, round) pairs
+      COUNT( DISTINCT CONCAT(id, '#', CAST(round_id AS varchar)) ) AS count
     FROM
       game_per_player
     WHERE
@@ -81,7 +97,7 @@ WITH
       date_id,
       spectator.account_id AS account_id,
       'rounds_spectated' AS metric,
-      COUNT(DISTINCT round_id) AS count
+      COUNT(DISTINCT CONCAT(id, '#', CAST(round_id AS varchar))) AS count
     FROM
       game_per_spectator
     GROUP BY

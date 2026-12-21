@@ -4,9 +4,10 @@
 
 use std::sync::Arc;
 
+use game_core::account::{AccountVerifier, NoAccounts};
 use game_core::memory::{MemoryStore, RecordingNotifier, RecordingPublisher};
 use game_core::models::{GameState, Player, SessionItem};
-use game_core::store::Store;
+use game_core::store::{Store, WriteOp};
 use game_core::{Config, Request, Result, Router, Services, Status};
 use serde_json::{Value, json};
 
@@ -21,6 +22,11 @@ impl World {
     /// Rigged dice on (the nicknames in `rules::SPECIAL_NAMES` roll fixed values) and no disconnect
     /// grace period.
     pub fn new() -> Self {
+        Self::with_accounts(Arc::new(NoAccounts))
+    }
+
+    /// Like `new`, with `accounts` checking the ID tokens sent with `setNickname`.
+    pub fn with_accounts(accounts: Arc<dyn AccountVerifier>) -> Self {
         let store = Arc::new(MemoryStore::new());
         let notifier = Arc::new(RecordingNotifier::new());
         let events = Arc::new(RecordingPublisher::new());
@@ -28,7 +34,8 @@ impl World {
             rigged_dice_enabled: true,
             disconnect_timeout_secs: 0,
         };
-        let services = Services::new(store.clone(), notifier.clone(), events.clone(), config);
+        let mut services = Services::new(store.clone(), notifier.clone(), events.clone(), config);
+        services.accounts = accounts;
         Self {
             router: Router::new(services),
             store,
@@ -126,6 +133,18 @@ impl World {
     pub async fn time_out(&self, session_id: &str) {
         self.router
             .handle(Request::session_timeout(session_id))
+            .await
+            .unwrap();
+    }
+
+    /// Deletes the game behind the server's back, as DynamoDB's TTL does.
+    pub async fn expire_game(&self, game_id: &str) {
+        let game = self.game(game_id).await;
+        self.store
+            .commit(vec![WriteOp::DeleteGame {
+                id: game.id,
+                expected_version: game.version,
+            }])
             .await
             .unwrap();
     }

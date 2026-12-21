@@ -2,8 +2,6 @@
 //! (keyed by `connection_id`). Writes go through `TransactWriteItems`.
 //! Every write is conditional on the version read earlier (see `WriteOp`).
 
-use std::collections::HashSet;
-
 use async_trait::async_trait;
 use aws_sdk_dynamodb::Client;
 use aws_sdk_dynamodb::types::{AttributeValue, Delete, Put, TransactWriteItem};
@@ -181,33 +179,9 @@ impl Store for DynamoStore {
         }
     }
 
-    /// One page of ids from a scan, then random codes until one isn't taken.
-    /// (The conditional create still stops a collision with anything past the first page.)
-    async fn create_unique_game_id(&self) -> Result<String> {
-        let out = self
-            .client
-            .scan()
-            .table_name(&self.table)
-            .projection_expression("id")
-            .send()
-            .await
-            .map_err(|e| {
-                GameError::Infrastructure(format!(
-                    "scan: {}",
-                    aws_sdk_dynamodb::error::DisplayErrorContext(e)
-                ))
-            })?;
-        let existing: HashSet<String> = out
-            .items()
-            .iter()
-            .filter_map(|i| i.get("id").and_then(|v| v.as_s().ok()).cloned())
-            .collect();
-        loop {
-            let id = random_code();
-            if !existing.contains(&id) {
-                return Ok(id);
-            }
-        }
+    /// No scan: a taken code makes the conditional create fail, and the caller retries.
+    async fn new_game_id(&self) -> Result<String> {
+        Ok(random_code())
     }
 
     async fn commit(&self, ops: Vec<WriteOp>) -> Result<()> {

@@ -18,6 +18,12 @@ resource "aws_dynamodb_table" "death_dice" {
     name = "id"
     type = "S"
   }
+  # Every write sets expires_at a day ahead (Transaction in game-core's store.rs), so abandoned
+  # items go. A TTL delete reaches the stream, and so history, as an ordinary REMOVE.
+  ttl {
+    attribute_name = "expires_at"
+    enabled        = true
+  }
 }
 
 resource "aws_dynamodb_table" "websocket" {
@@ -27,5 +33,11 @@ resource "aws_dynamodb_table" "websocket" {
   attribute {
     name = "connection_id"
     type = "S"
+  }
+  # Every write sets expires_at a day ahead (Transaction in game-core's store.rs), so abandoned
+  # connections go.
+  ttl {
+    attribute_name = "expires_at"
+    enabled        = true
   }
 }

@@ -55,7 +55,15 @@ pub enum AfterCommit {
 
 /// Writes collected during a request, committed together (DynamoDB `TransactWriteItems`).
 ///
-/// The helpers bump `version` and `modified_at` on the caller's copy.
+/// The helpers bump `version` and `modified_at`, and push `expires_at` out, on the caller's copy.
+/// How long an item outlives its last write before DynamoDB's TTL may delete it. Anything in use
+/// is rewritten far more often: API Gateway closes a websocket after 10 idle minutes.
+pub const ITEM_LIFETIME_SECS: i64 = 24 * 60 * 60;
+
+fn expiry() -> Option<i64> {
+    Some(Utc::now().timestamp() + ITEM_LIFETIME_SECS)
+}
+
 #[derive(Debug, Default)]
 pub struct Transaction {
     pub ops: Vec<WriteOp>,
@@ -72,12 +80,14 @@ impl Transaction {
     pub fn create_game(&mut self, game: &mut GameState) {
         game.version = 0;
         game.modified_at = Utc::now();
+        game.expires_at = expiry();
         self.ops.push(WriteOp::CreateGame(game.clone()));
     }
 
     pub fn put_game(&mut self, game: &mut GameState) {
         game.version += 1;
         game.modified_at = Utc::now();
+        game.expires_at = expiry();
         self.ops.push(WriteOp::PutGame {
             item: game.clone(),
             expected_version: game.version - 1,
@@ -94,12 +104,14 @@ impl Transaction {
     pub fn create_session(&mut self, session: &mut SessionItem) {
         session.version = 0;
         session.modified_at = Utc::now();
+        session.expires_at = expiry();
         self.ops.push(WriteOp::CreateSession(session.clone()));
     }
 
     pub fn put_session(&mut self, session: &mut SessionItem) {
         session.version += 1;
         session.modified_at = Utc::now();
+        session.expires_at = expiry();
         self.ops.push(WriteOp::PutSession {
             item: session.clone(),
             expected_version: session.version - 1,
@@ -116,12 +128,14 @@ impl Transaction {
     pub fn create_connection(&mut self, connection: &mut WebsocketConnectionItem) {
         connection.version = 0;
         connection.modified_at = Utc::now();
+        connection.expires_at = expiry();
         self.ops.push(WriteOp::CreateConnection(connection.clone()));
     }
 
     pub fn put_connection(&mut self, connection: &mut WebsocketConnectionItem) {
         connection.version += 1;
         connection.modified_at = Utc::now();
+        connection.expires_at = expiry();
         self.ops.push(WriteOp::PutConnection {
             item: connection.clone(),
             expected_version: connection.version - 1,
@@ -152,8 +166,9 @@ pub trait Store: Send + Sync {
     async fn get_game(&self, id: &str) -> Result<GameState>;
     async fn get_session(&self, id: &str) -> Result<SessionItem>;
     async fn get_connection(&self, connection_id: &str) -> Result<WebsocketConnectionItem>;
-    /// A random 4-letter code that isn't in use.
-    async fn create_unique_game_id(&self) -> Result<String>;
+    /// A random 4-letter code for a new game. It may already be taken: creating the game is
+    /// conditional, so a taken code fails the transaction and `with_retry` tries a new one.
+    async fn new_game_id(&self) -> Result<String>;
     /// Applies every write or none. Fails with `GameError::TransactionCanceled` if a condition fails.
     async fn commit(&self, ops: Vec<WriteOp>) -> Result<()>;
 }

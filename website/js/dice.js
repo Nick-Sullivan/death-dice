@@ -2,6 +2,7 @@ var socket;
 var sessionId; // secret: resumes our session (cookie, setSession). Never shown to others
 var playerId; // public: how we appear in the game state
 var prevState = { players: [] };
+var shown = { gameId: null, version: -1 }; // the newest game state shown so far
 var cardIdCounter = 0;
 var playerIdToCardId = {};
 var accessToken;
@@ -229,6 +230,17 @@ function joinGame() {
   document.getElementById("textJoinGame").disabled = true;
 }
 
+function isStale(state) {
+  if (state.version === undefined) {
+    return false; // a server that doesn't send versions
+  }
+  if (state.gameId === shown.gameId && state.version < shown.version) {
+    return true;
+  }
+  shown = { gameId: state.gameId, version: state.version };
+  return false;
+}
+
 function joinGameCallback(response) {
   if ("error" in response) {
     document.getElementById("btnCreateGame").disabled = false;
@@ -236,6 +248,7 @@ function joinGameCallback(response) {
     document.getElementById("textJoinGame").disabled = false;
     document.getElementById("textJoinGame").className += " error";
   } else {
+    shown = { gameId: null, version: -1 }; // a new game (codes get reused) starts counting again
     $("#containerJoinGame").hide();
     document.getElementById("textGameId").textContent = response.data;
     $("#containerGame").show();
@@ -442,6 +455,11 @@ function getBackgroundColor(rollResult) {
 function gameStateCallback(response) {
   const state = response.data;
   console.log(response);
+
+  // Updates can arrive out of order when people act at once: never go back to an older state
+  if (isStale(state)) {
+    return;
+  }
 
   $("#containerNickname").hide();
   document.getElementById("textGameId").textContent = state.gameId;

@@ -1,6 +1,9 @@
 mod common;
 
+use std::sync::Arc;
+
 use common::{User, World};
+use game_core::account::AccountVerifier;
 use game_core::models::{GameAction, SessionAction, public_player_id};
 use game_core::services::session::is_valid_nickname;
 use serde_json::json;
@@ -226,4 +229,75 @@ async fn when_user_destroys_their_session() {
     assert!(world.store_game_missing(&game_id).await);
     let replies = world.messages(&user.connection_id, "destroySession");
     assert_eq!(replies[0]["data"], json!(user.session_id));
+}
+
+/// Knows one good token, for the account `real-account`.
+struct OneToken;
+
+impl AccountVerifier for OneToken {
+    fn verify(&self, id_token: &str) -> Option<String> {
+        (id_token == "good-token").then(|| "real-account".to_string())
+    }
+}
+
+async fn nickname_with(data: serde_json::Value) -> Option<String> {
+    let world = World::with_accounts(Arc::new(OneToken));
+    let user = User::new(&world).await;
+    world
+        .send(&user.connection_id, "setNickname", data)
+        .await
+        .unwrap();
+    let session = world.session(&user.session_id).await;
+    assert_eq!(
+        session.nickname.as_deref(),
+        Some("Nick"),
+        "nickname is always set"
+    );
+    session.account_id
+}
+
+#[tokio::test]
+async fn when_user_sets_nickname_with_a_valid_token() {
+    let account = nickname_with(json!({"nickname": "Nick", "idToken": "good-token"})).await;
+    assert_eq!(account.as_deref(), Some("real-account"));
+}
+
+#[tokio::test]
+async fn when_user_sets_nickname_with_a_token_and_someone_elses_account_id() {
+    // The token decides the account; the claimed accountId is ignored
+    let account = nickname_with(
+        json!({"nickname": "Nick", "idToken": "good-token", "accountId": "someone-else"}),
+    )
+    .await;
+    assert_eq!(account.as_deref(), Some("real-account"));
+}
+
+#[tokio::test]
+async fn when_user_sets_nickname_with_an_account_id_and_no_token() {
+    let account = nickname_with(json!({"nickname": "Nick", "accountId": "someone-else"})).await;
+    assert_eq!(account, None, "plays anonymously");
+}
+
+#[tokio::test]
+async fn when_user_sets_nickname_with_an_invalid_token() {
+    let account = nickname_with(
+        json!({"nickname": "Nick", "idToken": "forged", "accountId": "real-account"}),
+    )
+    .await;
+    assert_eq!(account, None, "plays anonymously");
+}
+
+#[tokio::test]
+async fn when_user_sets_nickname_on_a_server_that_verifies_nobody() {
+    let world = World::new();
+    let user = User::new(&world).await;
+    world
+        .send(
+            &user.connection_id,
+            "setNickname",
+            json!({"nickname": "Nick", "idToken": "good-token"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(world.session(&user.session_id).await.account_id, None);
 }

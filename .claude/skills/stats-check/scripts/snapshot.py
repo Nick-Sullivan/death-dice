@@ -1,7 +1,11 @@
 """Totals per account from a stats cache table, as /statistics would sum them. Usage: snapshot.py TABLE OUT.json"""
-import json, sys
+
+import json
+import sys
 from collections import defaultdict
+
 import boto3
+
 db = boto3.client('dynamodb', region_name='ap-southeast-2')
 totals = defaultdict(lambda: defaultdict(int))
 for page in db.get_paginator('scan').paginate(TableName=sys.argv[1]):

@@ -5,9 +5,14 @@ one row per write (date_id, id, version, modified_at, meta_event_type), rounds c
 Prints per-date rounds_played for any account that differs, to find which dates Athena missed.
 
 Usage: expected.py BUCKET CACHE_TOTALS.json"""
-import io, json, sys
+
+import io
+import json
+import sys
 from collections import defaultdict
-import boto3, pyarrow.parquet as pq
+
+import boto3
+import pyarrow.parquet as pq
 
 bucket, cache_file = sys.argv[1:3]
 s3 = boto3.client('s3', region_name='ap-southeast-2')

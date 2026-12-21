@@ -7,9 +7,16 @@ Checks:
 - that session item has expires_at about 24 h ahead;
 - TTL is enabled on both game tables.
 """
-import asyncio, json, sys, time, urllib.request, urllib.error
 
-import boto3, websockets
+import asyncio
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import boto3
+import websockets
 
 ENV = sys.argv[1] if len(sys.argv) > 1 else 'stage'
 PREFIX = {'stage': 'DeathDiceStage', 'production': 'DeathDice'}[ENV]
@@ -19,7 +26,11 @@ v2 = boto3.client('apigatewayv2', region_name=REGION)
 ws_api = next(a for a in v2.get_apis()['Items'] if a['Name'] == PREFIX)
 ws_stage = v2.get_stages(ApiId=ws_api['ApiId'])['Items'][0]['StageName']
 WS_URL = f"{ws_api['ApiEndpoint']}/{ws_stage}"
-rest = next(a for a in boto3.client('apigateway', region_name=REGION).get_rest_apis()['items'] if a['name'] == f'{PREFIX}Analytics')
+rest = next(
+    a
+    for a in boto3.client('apigateway', region_name=REGION).get_rest_apis()['items']
+    if a['name'] == f'{PREFIX}Analytics'
+)
 STATS_URL = f"https://{rest['id']}.execute-api.{REGION}.amazonaws.com/v1/statistics"
 db = boto3.client('dynamodb', region_name=REGION)
 failures = []
@@ -51,9 +62,16 @@ async def spoof():
     async with websockets.connect(WS_URL) as ws:
         await ws.send(json.dumps({'action': 'getSession'}))
         session_id = (await reply(ws, 'getSession'))['data']
-        await ws.send(json.dumps({'action': 'setNickname', 'data': {'nickname': 'ProbeTest', 'accountId': 'spoofed-account-probe'}}))
+        await ws.send(
+            json.dumps(
+                {'action': 'setNickname', 'data': {'nickname': 'ProbeTest', 'accountId': 'spoofed-account-probe'}}
+            )
+        )
         m = await reply(ws, 'setNickname')
-        check(m.get('data', {}).get('nickname') == 'ProbeTest' and 'error' not in m, 'spoofed setNickname still sets the nickname')
+        check(
+            m.get('data', {}).get('nickname') == 'ProbeTest' and 'error' not in m,
+            'spoofed setNickname still sets the nickname',
+        )
         item = db.get_item(TableName=PREFIX, Key={'id': {'S': session_id}})['Item']
         check(item.get('account_id', {}).get('NULL') is True, 'spoofed accountId is not attached')
         hours = (int(item.get('expires_at', {}).get('N', 0)) - time.time()) / 3600

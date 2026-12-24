@@ -7,13 +7,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'server/**'
-      - 'lambda/**'
-      - 'website/**'
-      - 'website2/**'
-      - 'terraform/**'
-      - '.mise/config.toml'
-      - '.github/workflows/deploy-production.yml'
+      - "server/**"
+      - "lambda/**"
+      - "website/**"
+      - "website2/**"
+      - "terraform/**"
+      - ".mise/config.toml"
+      - ".github/workflows/deploy-production.yml"
   workflow_dispatch:
 
 # One apply at a time, and never cancel one halfway through.
@@ -39,7 +39,8 @@ jobs:
       # Everything in .mise/config.toml except Flutter and Java, which only the app needs.
       - uses: jdx/mise-action@v2
         with:
-          install_args: python uv terraform rust zig ubi:cargo-lambda/cargo-lambda node
+          version: 2026.12.16
+          install_args: python uv terraform rust zig github:cargo-lambda/cargo-lambda node
 
       - uses: Swatinem/rust-cache@v2
         with:

@@ -76,6 +76,9 @@ jobs:
           echo "app=$app" >> "$GITHUB_OUTPUT"
 
   backend:
+    # Everything but the app: server, analytics, infrastructure, and both websites (terraform
+    # uploads them).
+    name: Backend and websites
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
@@ -118,6 +121,7 @@ jobs:
         run: mise run tf:apply production --yes
 
   app:
+    name: App (Play internal)
     needs: [changes, backend]
     # After the backend, or without it when the backend had nothing to do.
     if: >-

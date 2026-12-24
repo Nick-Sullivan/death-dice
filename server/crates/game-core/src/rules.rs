@@ -16,6 +16,7 @@ pub const SPECIAL_NAMES: &[(&str, &[i64])] = &[
     ("WISH", &[5, 5, 5, 5, 5]),
     ("POOL", &[6, 6, 6, 6, 6, 6]),
     ("MR_ELEVEN", &[6, 5]),
+    ("ELEVEN_TOO", &[5, 6]),
     ("AVERAGE_JOE", &[1, 2, 1]),
     ("AVERAGE_PETE", &[1, 2, 2]),
     ("AVERAGE_GREG", &[1, 2, 3]),
@@ -307,15 +308,15 @@ pub fn calculate_group_result(
         }
     }
 
-    // Mr Eleven rolled 11: he wins, anyone else on 11 doesn't lose, everyone else drinks.
+    // Mr Eleven rolled 11: he wins, everyone else drinks. House rule: anyone else on 11 doesn't lose
+    // (no win, no drink), even if someone rolled higher.
     if contenders.iter().any(|(p, _)| p == mr_eleven) && total_of(mr_eleven) == Some(11) {
-        let max = contender_max(&contenders);
         for (p, r) in contenders.iter_mut() {
             if p == mr_eleven {
                 r.note = RollResultNote::Winner;
                 r.kind = RollResultType::Winner;
-            } else if max == Some(11) && total_of(p) == Some(11) {
-                r.note = RollResultNote::Winner;
+            } else if total_of(p) == Some(11) {
+                r.note = RollResultNote::DontLose;
                 r.kind = RollResultType::NoChange;
             } else if r.note == RollResultNote::None {
                 r.note = RollResultNote::SipDrink;
@@ -367,6 +368,22 @@ pub fn calculate_group_result(
             }
         }
         decided.append(&mut contenders);
+    }
+
+    // House rule: any two (or more) players on 8 are cockring hands together, whether or not 8 was the
+    // top score. A bigger call on the same player (snake eyes, a shower...) still wins out.
+    let on_8 = totals.iter().filter(|(_, t)| *t == 8).count();
+    if on_8 >= 2 {
+        for (p, r) in decided.iter_mut() {
+            if total_of(p) == Some(8)
+                && matches!(
+                    r.note,
+                    RollResultNote::None | RollResultNote::SipDrink | RollResultNote::Tie
+                )
+            {
+                r.note = RollResultNote::CockringHands;
+            }
+        }
     }
 
     // Mr Eleven keeps the title by rolling 11; otherwise the first player on 11 takes it.

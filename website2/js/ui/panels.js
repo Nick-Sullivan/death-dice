@@ -51,7 +51,8 @@ export function scoresPanel({ game, stats, history }) {
 export function menuPanel({ game, me, soundOn, onSound, onLeave }) {
   const shown = (p) => (game.mrEleven === p.id ? 'Mr Eleven' : p.name);
   const players = game.players.map((p) => `<div class="prow"><span class="n">${esc(shown(p))}${p.id === me ? ' (you)' : ''}${p.connected === false ? ' <span class="off">offline</span>' : ''}</span></div>`).join('');
-  const watching = game.spectators.length ? `<p class="small">Watching: ${esc(game.spectators.map((s) => s.name).join(', '))}</p>` : '';
+  const why = (s) => (s.returning ? ' (back next round)' : s.benched ? ' (benched)' : '');
+  const watching = game.spectators.length ? `<p class="small">Watching: ${esc(game.spectators.map((s) => s.name + why(s)).join(', '))}</p>` : '';
   modal(`<h2>Menu</h2>
     <div class="btnrow"><button class="btn alt" id="mSound">Sound: ${soundOn ? 'on' : 'off'}</button></div>
     <h3>Players</h3>${players}${watching}

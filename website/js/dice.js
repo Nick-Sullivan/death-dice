@@ -424,6 +424,7 @@ function getRollResultHtml(rollResult) {
     WINNER: "Winner",
     WISH_PURCHASE: "Buy from wish.com",
     COCKRING_HANDS: "Cockring hands",
+    DONT_LOSE: "Don't lose",
     "": "",
   }[rollResult];
 }
@@ -448,6 +449,7 @@ function getBackgroundColor(rollResult) {
     THREE_WAY_TIE: "#c8c9ce",
 
     COCKRING_HANDS: "#f57fdb",
+    DONT_LOSE: "#f6d5c6",
     "": "#c8c9ce",
   }[rollResult];
 }

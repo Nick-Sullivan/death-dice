@@ -15,6 +15,7 @@ export const RESULTS = {
   WISH_PURCHASE: ['Buy from Wish.com', '#f2d94e', '#1b1b1b', 'Five 5s. Buy something on Wish and give it to Mr Eleven.'],
   UH_OH: ['Uh oh...', '#8a2be2', '#fff', ''],
   COCKRING_HANDS: ['Cockring hands', '#f57fdb', '#1b1b1b', 'Two or more of you on 8. Quantum cockring hands until your drink is finished.'],
+  DONT_LOSE: ["Don't lose", '#e8dcc0', '#1b1b1b', 'Mr Eleven rolled 11 and so did you. No win, no drink.'],
 };
 
 /** Results big enough to stop the table: a pop-up for you, a stamp on the thrower's area for everyone else. */

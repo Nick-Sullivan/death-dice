@@ -68,9 +68,10 @@ class Player:
         """Each player's name, outcome and dice values, as this page has them."""
         return self.dd("d.view.game.players.map((p) => [p.name, p.outcome, p.rolls.map((r) => r.map((x) => x.value))])")
 
-    def start_round(self):
+    def start_round(self, hold_ms=0):
+        """Presses Next round; hold_ms holds it down first, as people used to holding Roll do."""
         self.wait("!document.querySelector('#bNew').hidden && !document.querySelector('#bNew').disabled")
-        self.page.click("#bNew")
+        self.page.click("#bNew", delay=hold_ms)
 
 
 def test_website2_three_players_play_a_round(browser: Browser):
@@ -86,7 +87,7 @@ def test_website2_three_players_play_a_round(browser: Browser):
     for p in everyone:
         p.wait("d.view.game.players.length === 3")
 
-    joe.start_round()
+    joe.start_round(hold_ms=1500)
     for p in everyone:
         p.wait("d.view.game.roundId === 1 && !d.view.game.roundFinished")
     for p in everyone:
@@ -192,3 +193,39 @@ def test_website2_every_screen_shows_the_same_dice(browser: Browser, playwright)
         assert lucky.page.evaluate(POSES) == seen, "and after a reload"
     finally:
         firefox.close()
+
+
+def test_website2_a_showered_player_sits_out_until_they_are_back(browser: Browser):
+    # Rigged dice: SHOWER throws 3,3 then 3 (go take a shower); AVERAGE_JOE 1,2
+    shower = Player(browser, "SHOWER")
+    code = shower.host()
+    joe = Player(browser, "AVERAGE_JOE")
+    joe.join(code)
+    both = [shower, joe]
+    for p in both:
+        p.wait("d.view.game.players.length === 2")
+
+    joe.start_round()
+    for p in both:
+        p.wait("d.view.game.roundId === 1 && !d.view.game.roundFinished")
+        p.roll_until_done()
+    for p in both:
+        p.wait("d.view.game.roundFinished")
+    assert sorted(o for _, o, _ in joe.players()) == ["SHOWER", "WINNER"]
+    assert shower.page.is_hidden("#bBack"), "still at the table until the next round"
+
+    joe.start_round()
+    seat = "d.view.game.spectators.find((s) => s.id === d.me())"
+    shower.wait(f"d.view.game.roundId === 2 && {seat}?.benched === 'SHOWER'")
+    assert [n for n, _, _ in joe.players()] == ["AVERAGE_JOE"]
+    shower.wait("!document.querySelector('#bBack').hidden")
+    shower.page.click("#bBack")
+    shower.wait(f"{seat}?.returning && document.querySelector('#bBack').disabled")
+    assert shower.page.inner_text("#bBack") == "Back next round"
+    assert shower.page.is_hidden("#bRoll"), "no rolling in the middle of a round"
+
+    joe.roll_until_done()
+    joe.start_round()
+    shower.wait(f"d.view.game.roundId === 3 && !!{MINE}")
+    assert shower.page.is_hidden("#bBack")
+    assert sorted(n for n, _, _ in joe.players()) == ["AVERAGE_JOE", "SHOWER"]

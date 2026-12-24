@@ -110,6 +110,7 @@ string_enum!(
         Winner = "WINNER",
         WishPurchase = "WISH_PURCHASE",
         CockringHands = "COCKRING_HANDS",
+        DontLose = "DONT_LOSE",
     }
 );
 
@@ -126,6 +127,7 @@ string_enum!(GameAction {
     RollDice = "ROLL_DICE",
     StartSpectating = "START_SPECTATING",
     StopSpectating = "STOP_SPECTATING",
+    ImBack = "IM_BACK",
 });
 
 string_enum!(SessionAction {
@@ -244,6 +246,26 @@ pub struct Spectator {
     /// As on `Player`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_id: Option<String>,
+    /// Why the game sat this player out (`SHOWER` or `FINISH_DRINK`), or None if they chose to watch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub benched: Option<RollResultNote>,
+    /// They tapped I'm Back Baby: they play again from the next round.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returning: bool,
+}
+
+impl Spectator {
+    /// A player leaving the table: benched for `benched`, or just watching.
+    pub fn from_player(player: Player, benched: Option<RollResultNote>) -> Self {
+        Self {
+            id: player.id,
+            account_id: player.account_id,
+            nickname: player.nickname,
+            connection_id: player.connection_id,
+            benched,
+            returning: false,
+        }
+    }
 }
 
 fn game_table() -> String {
@@ -431,15 +453,20 @@ fn player_from_attr(a: &Attr) -> Result<Player> {
 }
 
 fn spectator_to_attr(s: &Spectator) -> Attr {
-    with_connection_id(
-        [
-            ("id".into(), Attr::s(&s.id)),
-            ("account_id".into(), Attr::opt_s(&s.account_id)),
-            ("nickname".into(), Attr::opt_s(&s.nickname)),
-        ]
-        .into(),
-        &s.connection_id,
-    )
+    let mut m: Item = [
+        ("id".into(), Attr::s(&s.id)),
+        ("account_id".into(), Attr::opt_s(&s.account_id)),
+        ("nickname".into(), Attr::opt_s(&s.nickname)),
+    ]
+    .into();
+    // Written only when set, so spectators look as they always have unless benched or coming back
+    if let Some(reason) = s.benched {
+        m.insert("benched".into(), Attr::s(reason.as_str()));
+    }
+    if s.returning {
+        m.insert("returning".into(), Attr::Bool(true));
+    }
+    with_connection_id(m, &s.connection_id)
 }
 
 fn spectator_from_attr(a: &Attr) -> Result<Spectator> {
@@ -450,6 +477,11 @@ fn spectator_from_attr(a: &Attr) -> Result<Spectator> {
         account_id: r.opt_s("account_id")?,
         nickname: r.opt_s("nickname")?,
         connection_id: r.opt_s("connection_id")?,
+        benched: r
+            .opt_s("benched")?
+            .map(|s| RollResultNote::parse(&s))
+            .transpose()?,
+        returning: m.contains_key("returning") && r.bool("returning")?,
     })
 }
 

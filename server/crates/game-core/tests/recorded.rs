@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use game_core::attr::Item;
 use game_core::models::{
-    Dice, GameState, Roll, RollResult, RollResultNote, RollResultType, SessionItem,
+    Dice, GameState, Roll, RollResult, RollResultNote, RollResultType, SessionItem, Spectator,
     WebsocketConnectionItem, public_player_id,
 };
 use game_core::rules;
@@ -83,6 +83,50 @@ fn as_map(results: Vec<(String, RollResult)>) -> BTreeMap<String, RollResult> {
     results.into_iter().collect()
 }
 
+/// The recorded results come from the original engine. These are the two house rules (from angus) the
+/// server has added since, applied to what was recorded:
+/// - when Mr Eleven rolls 11, anyone else on 11 who was still in it doesn't lose (no win, no drink);
+/// - any two players on 8 are cockring hands, unless a bigger call already named them.
+fn with_house_rules(
+    players: &[(String, Vec<Roll>)],
+    mr_eleven: &str,
+    mut expected: BTreeMap<String, RollResult>,
+) -> BTreeMap<String, RollResult> {
+    let total_of = |p: &str| {
+        players
+            .iter()
+            .find(|(id, _)| id == p)
+            .map(|(_, r)| rules::total(r))
+    };
+    let mr_eleven_won = total_of(mr_eleven) == Some(11)
+        && expected.get(mr_eleven).map(|r| r.kind) == Some(RollResultType::Winner);
+    if mr_eleven_won {
+        for (p, rolls) in players {
+            let in_it =
+                rules::calculate_individual_result(rolls, false).kind != RollResultType::Loser;
+            if p != mr_eleven && rules::total(rolls) == 11 && in_it {
+                let r = expected.get_mut(p).unwrap();
+                r.note = RollResultNote::DontLose;
+                r.kind = RollResultType::NoChange;
+            }
+        }
+    }
+    if players.iter().filter(|(_, r)| rules::total(r) == 8).count() >= 2 {
+        for (p, rolls) in players {
+            let r = expected.get_mut(p).unwrap();
+            if rules::total(rolls) == 8
+                && matches!(
+                    r.note,
+                    RollResultNote::None | RollResultNote::SipDrink | RollResultNote::Tie
+                )
+            {
+                r.note = RollResultNote::CockringHands;
+            }
+        }
+    }
+    expected
+}
+
 #[test]
 fn individual_results_match_the_known_cases() {
     let rules = fixture("rules");
@@ -104,17 +148,16 @@ fn individual_results_match_the_known_cases() {
 fn group_results_match_the_known_cases() {
     let rules = fixture("rules");
     for case in rules["group_cases"].as_array().unwrap() {
-        let (results, _) = rules::calculate_group_result(
-            &players(&case["players"], d6_rolls),
-            case["mr_eleven"].as_str().unwrap(),
-        )
-        .unwrap();
-        let expected: BTreeMap<String, RollResult> = case["expected"]
+        let players = players(&case["players"], d6_rolls);
+        let mr_eleven = case["mr_eleven"].as_str().unwrap();
+        let (results, _) = rules::calculate_group_result(&players, mr_eleven).unwrap();
+        let recorded: BTreeMap<String, RollResult> = case["expected"]
             .as_object()
             .unwrap()
             .iter()
             .map(|(p, r)| (p.clone(), result_from_object(r)))
             .collect();
+        let expected = with_house_rules(&players, mr_eleven, recorded);
         assert_eq!(as_map(results), expected, "case '{}'", case["id"]);
     }
     for case in rules["new_mr_eleven_cases"].as_array().unwrap() {
@@ -151,12 +194,13 @@ fn random_rounds_match_their_recorded_results() {
         }
 
         let (results, new_mr_eleven) = rules::calculate_group_result(&players, mr_eleven).unwrap();
-        let expected: BTreeMap<String, RollResult> = round["group"]
+        let recorded: BTreeMap<String, RollResult> = round["group"]
             .as_object()
             .unwrap()
             .iter()
             .map(|(p, r)| (p.clone(), result_from_row(r)))
             .collect();
+        let expected = with_house_rules(&players, mr_eleven, recorded);
         assert_eq!(as_map(results), expected, "round {i}, group");
         assert_eq!(
             new_mr_eleven,
@@ -224,6 +268,37 @@ fn game_items_round_trip() {
         );
         assert_eq!(game.to_item(), item, "writing back the same item");
     }
+}
+
+#[test]
+fn benched_and_returning_spectators_round_trip() {
+    let (item, _) = items("games")
+        .into_iter()
+        .find(|(i, _)| GameState::from_item(i).is_ok_and(|g| !g.players.is_empty()))
+        .unwrap();
+    let mut game = GameState::from_item(&item).unwrap();
+    let mut watching = Spectator::from_player(game.players[0].clone(), None);
+    watching.id = "watching".into();
+    let mut benched = Spectator::from_player(game.players[0].clone(), Some(RollResultNote::Shower));
+    benched.returning = true;
+    game.spectators = vec![watching, benched];
+
+    let written = game.to_item();
+    assert_eq!(GameState::from_item(&written).unwrap(), game);
+    let Some(game_core::attr::Attr::L(spectators)) = written.get("spectators") else {
+        panic!("spectators is a list");
+    };
+    let keys = |a: &game_core::attr::Attr| match a {
+        game_core::attr::Attr::M(m) => m.keys().cloned().collect::<Vec<_>>(),
+        _ => panic!("a spectator is a map"),
+    };
+    assert!(
+        !keys(&spectators[0]).contains(&"benched".to_string()),
+        "nothing new for one just watching"
+    );
+    assert!(!keys(&spectators[0]).contains(&"returning".to_string()));
+    assert!(keys(&spectators[1]).contains(&"benched".to_string()));
+    assert!(keys(&spectators[1]).contains(&"returning".to_string()));
 }
 
 #[test]

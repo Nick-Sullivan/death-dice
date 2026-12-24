@@ -236,12 +236,76 @@ pub async fn new_round(services: &Services, session_id: &str) -> Result<()> {
         game.round_finished = false;
         game.modified_action = GameAction::NewRound;
         game.modified_by = session_id;
+        bench_and_return(&mut game);
         for player in game.players.iter_mut() {
             player.outcome = RollResultNote::None;
             player.finished = false;
             player.rolls.clear();
             player.rest = None;
         }
+        let mut tx = Transaction::new();
+        tx.put_game(&mut game);
+        services.commit(tx).await?;
+        Ok(Some(game))
+    })
+    .await?;
+
+    if let Some(game) = changed {
+        notify_game_state(services, &game).await?;
+    }
+    Ok(())
+}
+
+/// Between rounds: whoever said I'm Back Baby plays again, and anyone sent to the shower or told to
+/// finish their drink sits this round out. Unless that would leave nobody to play: then nobody is benched,
+/// or the round could never finish and nobody could start another.
+fn bench_and_return(game: &mut GameState) {
+    let (back, watching): (Vec<_>, Vec<_>) = std::mem::take(&mut game.spectators)
+        .into_iter()
+        .partition(|s| s.returning);
+    game.spectators = watching;
+    for s in back {
+        game.players.push(Player::joining(
+            &s.id,
+            s.account_id,
+            s.nickname,
+            s.connection_id,
+        ));
+    }
+
+    let benched = |p: &Player| {
+        matches!(
+            p.outcome,
+            RollResultNote::Shower | RollResultNote::FinishDrink
+        )
+    };
+    if game.players.iter().all(benched) {
+        return;
+    }
+    let (out, staying): (Vec<_>, Vec<_>) = std::mem::take(&mut game.players)
+        .into_iter()
+        .partition(|p| benched(p));
+    game.players = staying;
+    for p in out {
+        let reason = p.outcome;
+        game.spectators
+            .push(Spectator::from_player(p, Some(reason)));
+    }
+}
+
+/// I'm Back Baby: a spectator (benched or just watching) plays again from the next round.
+pub async fn im_back(services: &Services, session_id: &str) -> Result<()> {
+    let changed = with_retry(|| async {
+        let (session_id, mut game) = session_game(services, session_id).await?;
+        let Some(spectator) = game.spectators.iter_mut().find(|s| s.id == session_id) else {
+            return Ok(None);
+        };
+        if spectator.returning {
+            return Ok(None);
+        }
+        spectator.returning = true;
+        game.modified_action = GameAction::ImBack;
+        game.modified_by = session_id;
         let mut tx = Transaction::new();
         tx.put_game(&mut game);
         services.commit(tx).await?;
@@ -392,12 +456,7 @@ pub async fn start_spectating(services: &Services, session_id: &str) -> Result<(
         game.modified_action = GameAction::StartSpectating;
         game.modified_by = session_id;
         let player = game.players.remove(index);
-        game.spectators.push(Spectator {
-            id: player.id,
-            account_id: player.account_id,
-            nickname: player.nickname,
-            connection_id: player.connection_id,
-        });
+        game.spectators.push(Spectator::from_player(player, None));
 
         if !game.round_finished && game.players.iter().all(|p| p.finished) {
             rules::finish_round(&mut game)?;

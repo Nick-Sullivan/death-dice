@@ -157,6 +157,8 @@ test('spectators and players waiting to reconnect', () => {
   const [only] = game().update(stateOf({ players: [{ id: 'bob', status: 'PENDING_TIMEOUT' }], spectators: [{ id: 'sue', nickname: 'Sue' }] }));
   assert.equal(only.game.players[0].connected, false);
   assert.deepEqual(only.game.spectators, [{ id: 'sue', name: 'Sue' }]);
+  const [benched] = game().update(stateOf({ players: [{ id: 'bob' }], spectators: [{ id: 'sue', nickname: 'Sue', benched: 'SHOWER', returning: true }] }));
+  assert.deepEqual(benched.game.spectators, [{ id: 'sue', name: 'Sue', benched: 'SHOWER', returning: true }], 'benched and coming back');
 });
 
 test('your own look comes from this device', () => {

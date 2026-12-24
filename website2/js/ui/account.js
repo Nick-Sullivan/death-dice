@@ -26,6 +26,7 @@ export function statRows(s) {
     ['Wish purchases', n('outcome_wish_purchase')],
     ['Pool jumps', n('outcome_pool')],
     ['Cockring hands', n('outcome_cockring_hands')],
+    ["Didn't lose", n('outcome_dont_lose')],
   ];
 }
 

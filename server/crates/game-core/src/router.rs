@@ -158,7 +158,7 @@ impl Router {
             }
             // Everything else acts on the session bound to this connection, never a sessionId in the body.
             "destroySession" | "setNickname" | "createGame" | "joinGame" | "newRound"
-            | "rollDice" | "startSpectating" | "stopSpectating" => {
+            | "rollDice" | "startSpectating" | "stopSpectating" | "imBack" => {
                 let data = match route.as_str() {
                     "setNickname" | "joinGame" => Some(data(&body)?),
                     // optional: the website and the app send none
@@ -203,6 +203,7 @@ impl Router {
                     }
                     "startSpectating" => game_state::start_spectating(s, sid).await?,
                     "stopSpectating" => game_state::stop_spectating(s, sid).await?,
+                    "imBack" => game_state::im_back(s, sid).await?,
                     _ => unreachable!(),
                 }
             }

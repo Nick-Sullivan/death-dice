@@ -43,6 +43,7 @@ input{font:600 18px var(--px);user-select:text;-webkit-user-select:text}
 #controls{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:0 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
 #hint{font-size:16px;font-weight:700;text-align:center;min-height:18px;padding:4px 10px;background:#0d0703d9;border:2px solid #000;max-width:min(560px,94vw)}
 #hint:empty{visibility:hidden}
+#bBack{align-self:center}#bBack:disabled{filter:grayscale(.6) brightness(.8)}
 .dicebtns{display:flex;gap:22px;align-items:flex-end;justify-content:center;pointer-events:auto}
 .dbtn{position:relative;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:0}
 .dbtn img.px{width:120px;height:120px;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
@@ -212,7 +213,8 @@ input{font:600 18px var(--px);user-select:text;-webkit-user-select:text}
 /* the die you're holding: hangs from your fingertip */
 #dragDie{position:fixed;left:0;top:0;z-index:20;pointer-events:none;image-rendering:pixelated;transform-origin:50% 6px;filter:drop-shadow(6px 10px 0 #0006)}
 #dragDie[hidden]{display:none}
-#bRoll{touch-action:none}
+#bRoll,#bNew{touch-action:none;-webkit-touch-callout:none}
+.dbtn img{pointer-events:none;-webkit-user-drag:none}
 #bRoll.lifted img{visibility:hidden}
 #bRoll.lifted span,#bRoll.lifted .charge{opacity:0}
 /* the shower stops once the water is above the head: the rain only falls down to the water line */

@@ -137,7 +137,10 @@ export class ServerGame {
         skins: look.skins || ['ivory', 'ivory'], mat: look.mat || 'classic',
       };
     });
-    const spectators = (data.spectators || []).map((s) => ({ id: s.id, name: s.nickname || '' }));
+    // benched: sat out after a shower or a finished drink. returning: said I'm Back Baby, plays next round.
+    const spectators = (data.spectators || []).map((s) => ({
+      id: s.id, name: s.nickname || '', ...(s.benched ? { benched: s.benched } : {}), ...(s.returning ? { returning: true } : {}),
+    }));
     return { code: data.gameId, roundId: data.round?.id ?? 0, roundFinished: !!data.round?.complete, mrEleven, players, spectators };
   }
 

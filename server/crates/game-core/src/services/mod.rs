@@ -222,7 +222,18 @@ pub fn game_state_message(game: &GameState) -> Value {
     let spectators: Vec<Value> = game
         .spectators
         .iter()
-        .map(|s| json!({"id": public_player_id(&s.id), "nickname": mask(&s.id, &s.nickname)}))
+        .map(|s| {
+            let mut entry =
+                json!({"id": public_player_id(&s.id), "nickname": mask(&s.id, &s.nickname)});
+            // Only for a benched or returning spectator: older clients ignore both
+            if let Some(reason) = s.benched {
+                entry["benched"] = json!(reason.as_str());
+            }
+            if s.returning {
+                entry["returning"] = json!(true);
+            }
+            entry
+        })
         .collect();
 
     json!({

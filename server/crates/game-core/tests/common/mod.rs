@@ -130,6 +130,10 @@ impl World {
         self.ok(connection_id, "stopSpectating", json!({})).await;
     }
 
+    pub async fn im_back(&self, connection_id: &str) {
+        self.ok(connection_id, "imBack", json!({})).await;
+    }
+
     pub async fn time_out(&self, session_id: &str) {
         self.router
             .handle(Request::session_timeout(session_id))

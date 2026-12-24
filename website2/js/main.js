@@ -214,10 +214,22 @@ function roll(intensity, { aim = null, perfect = false } = {}) {
 }
 const rollButton = new RollButton({ button: $('#bRoll'), table, me, canRoll, dice: nextDice, onRoll: roll });
 const shake = new Shake({ onThrow: (intensity) => roll(intensity), onLevel: (level) => rollButton.showCharge(level) });
-$('#bNew').onclick = () => { if (view?.game.roundFinished && table.isIdle()) net.send('newRound'); };
+const nextRound = () => { if (view?.game.roundFinished && table.isIdle()) net.send('newRound'); };
+// Next round starts when you let go, however long you held it: people hold it like the Roll button. A long press
+// would otherwise open the image menu and cancel the tap, so the button keeps the pointer and blocks that menu.
+const bNew = $('#bNew');
+let newDown = null;
+bNew.addEventListener('pointerdown', (e) => { newDown = e.pointerId; bNew.setPointerCapture?.(e.pointerId); e.preventDefault(); });
+bNew.addEventListener('pointerup', (e) => { if (newDown === e.pointerId) { newDown = null; nextRound(); } });
+bNew.addEventListener('pointercancel', () => { newDown = null; });
+bNew.addEventListener('contextmenu', (e) => e.preventDefault());
+bNew.addEventListener('click', (e) => { if (e.detail === 0) nextRound(); });   // keyboard Enter
 addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'n' && !e.target.matches('input') && view?.game.roundFinished && table.isIdle()) net.send('newRound');
+  if (e.key.toLowerCase() === 'n' && !e.target.matches('input')) nextRound();
 });
+// Sat out (benched after a shower or a finished drink, or just watching): back in from the next round
+const mySeat = () => view?.game.spectators.find((s) => s.id === me());
+$('#bBack').onclick = () => { if (mySeat() && !mySeat().returning) net.send('imBack'); };
 
 // ---------- Drawing the buttons and labels ----------
 let dieKey = '';
@@ -247,8 +259,12 @@ function render() {
     $('#bNew img').src = blueButton(randomFaces());
   }
 
+  const seat = mySeat();
+  $('#bBack').hidden = !seat; $('#bBack').disabled = !!seat?.returning;
+  $('#bBack').textContent = seat?.returning ? 'Back next round' : "I'm Back Baby";
   let hint = '';
-  if (!mine) hint = 'Watching';
+  if (seat?.benched) hint = `Benched: ${label(seat.benched)}`;
+  else if (!mine) hint = 'Watching';
   else if (mine.finished && !g.roundFinished && !table.isRolling(me()) && Date.now() > pendingRoll) {
     hint = `Waiting for: ${g.players.filter((p) => !p.finished).map(shown).join(', ')}`;
   }

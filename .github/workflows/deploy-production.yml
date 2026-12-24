@@ -37,13 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
         with:
           version: 2026.12.16
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: server
+          cache-on-failure: true
 
       - name: Python deps
         run: mise run py:setup
@@ -55,7 +56,7 @@ jobs:
           mise run py:test
           mise run website2:test
 
-      - uses: aws-actions/configure-aws-credentials@v5
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}

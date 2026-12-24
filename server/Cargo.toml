@@ -28,3 +28,22 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
+
+# The physics tests simulate hundreds of throws; unoptimised Rapier makes them ~10x slower.
+# Optimising just the physics crates keeps debug builds of everything else quick.
+[profile.dev.package.rapier3d]
+opt-level = 3
+[profile.dev.package.parry3d]
+opt-level = 3
+[profile.dev.package.nalgebra]
+opt-level = 3
+[profile.dev.package.glamx]
+opt-level = 3
+[profile.dev.package.glam]
+opt-level = 3
+[profile.dev.package.simba]
+opt-level = 3
+[profile.dev.package.wide]
+opt-level = 3
+[profile.dev.package.game-physics]
+opt-level = 3

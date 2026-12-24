@@ -63,7 +63,7 @@ jobs:
 
       # The app's endpoints (websocket, analytics, Cognito) come from the production
       # terraform via SSM, so a production rebuild flows into the next app build.
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_FLUTTER_RELEASE_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}

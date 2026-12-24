@@ -112,9 +112,13 @@ pub async fn destroy_connection(services: &Services, connection_id: &str) -> Res
         let connection = services.store.get_connection(connection_id).await?;
         let mut tx = Transaction::new();
         tx.delete_connection(&connection);
-        let session_id = connection.session_id.clone().filter(|s| !s.is_empty());
+        let mut session_id = connection.session_id.clone().filter(|s| !s.is_empty());
         if let Some(id) = &session_id {
-            session::mark_session_as_pending(services, id, &mut tx).await?;
+            match session::mark_session_as_pending(services, id, &mut tx).await {
+                // destroySession (or the TTL) got there first: only the connection is left
+                Err(GameError::SessionNotFound(_)) => session_id = None,
+                other => other?,
+            }
         }
         services.commit(tx).await?;
         Ok(session_id)

@@ -9,25 +9,32 @@ Multiplayer drinking dice game. Rules are in README.md.
   - `crates/game-aws` holds the DynamoDB store, the API Gateway notifier, the EventBridge publisher, and the `game-lambda` binary. That binary maps websocket and SQS events to `Request`.
   - `Router::handle` logs one JSON line per request: `route`, `status`, `cold`, `total_ms`, `store_ms`, `store_calls`, `notify_ms`, `recipients`, `retries` and `player` (`timing.rs`). Logs Insights queries those fields directly. The baseline from before batch 2 is in `docs/angus-migration/timings.md`.
   - Every write sets `expires_at` a day ahead (`Transaction` in `store.rs`), and DynamoDB's TTL deletes abandoned items. So a session can point at a game that no longer exists, or at a code a newer game reuses. Treat both as "not in a game", never as an error (`game_with` in `services/game_state.rs`).
-  - `crates/game-local` is an axum server with in-memory stores. It serves `website/` and the websocket at `/ws`, and does the disconnect timeout with a sleep. It needs no AWS.
+  - `crates/game-local` is an axum server with in-memory stores. It serves `website/` at `/`, `website2/` at `/deathdice/` (with the trailing slash), and the websocket at `/ws`, and does the disconnect timeout with a sleep. It needs no AWS.
   - The DynamoDB item shapes (`models.rs`) and the JSON text of messages and events (`wire_json.rs`) are fixed. History, analytics, the clients and the items already stored all depend on them. `tests/recorded.rs` checks them against the data in `game-core/tests/fixtures/`.
 - `lambda/history/` runs SQS → S3 history ETL. `lambda/analytics/` computes per-account stats with Athena and serves them through the `/statistics` API. That API needs a Cognito ID token in `Authorization` and returns the token's own account, whatever the body says. After an environment rebuild the stats cache is empty: refill it with `mise run analytics:backfill <env>`.
 - `flutter/` is the mobile client: Cognito login, admin and quest screens. It's built with Flutter 3.32.8 from mise. Dart 3 treats pubspec's `sdk: <3.0.0` as `<4.0.0`.
 - `website/` is the original jQuery client, which terraform deploys to S3.
-- Both clients speak the same websocket protocol. A protocol change has to be made in both.
+- `website2/` is the pixel-art client, a plain ES-module site with no build step, built fresh on angus's look and 3D dice.
+  - `js/net.js` holds the websocket. `js/game.js` turns each `gameState` into the events the table plays (`newRound`, `roll`, `state`, `roundEnd`); it has no DOM or network code, so `test/game.test.mjs` runs it in Node. `js/main.js` wires the page together, `js/ui/` holds the overlays, panels, labels, lobby and roll button, and `js/lib/` and `vendor/` are angus's rendering code, copied with only the import paths changed.
+  - The server decides every die; each phone animates the throws itself, landing on the server's values.
+  - `window.__dd` is the browser tests' hook.
+  - Both environments upload it to `100percentofthetimehotspaghetti.com`: production at `/deathdice/`, stage at `/deathdice-stage/` (`module "hot_spaghetti_deathdice_page"`). `/dd/` there is a hand-made copy that nothing manages.
+- `angus/` is the original phone-hosted (PeerJS) pixel-art game. It is git-ignored reference material, an input to website2's design: read it, don't edit or deploy it.
+- All three clients speak the same websocket protocol. A protocol change has to be made in each. Additive fields are safe: `gameState` carries `rolls` (dice grouped by throw) and `round.id` for website2, and the older clients ignore them.
 - `terraform/environments/{stage,production}` each have a `*_permanent` stack (history bucket and Cognito) that must be applied first. It writes `permanent_values.json`, and the main stack reads that file.
   - The main stack generates `flutter/.env` and `website/js/terraform.js`. Don't hand-edit them.
   - State is kept in the S3 bucket `nicks-terraform-states`.
 
 ## Commands
 Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell PATH, so call it by its full path: `/home/nick/.local/bin/mise run <task>`. Run `mise tasks` to list them all.
-- Every task is `<area>:<verb>` (areas `py`, `server`, `flutter`, `browser`, `tf`, `analytics`), and areas share verbs: `setup`, `test`, `lint` (`--fix`), `fmt`, `run`, `build`.
+- Every task is `<area>:<verb>` (areas `py`, `server`, `website2`, `flutter`, `browser`, `tf`, `analytics`), and areas share verbs: `setup`, `test`, `lint` (`--fix`), `fmt`, `run`, `build`.
 - `py:setup`: runs `uv sync`. Python deps are declared in `pyproject.toml`; add new ones with `uv add --dev`.
 - `py:test`: Python unit tests (history and analytics). They are fast and offline. `tests/unit_tests/__init__.py` sets sys.path.
 - `server:test`: cargo test. `server:lint`: clippy with `-D warnings` and a `cargo fmt` check.
 - `server:run`: runs the game locally at http://localhost:8080 with rigged dice. `PORT`, `DISCONNECT_TIMEOUT` and `LATENCY_MS` are env vars.
 - `server:build`: cross-builds the arm64 Lambda with cargo-lambda and zig, into `server/target/lambda/game-lambda/bootstrap`.
-- `browser:test`: Playwright tests that run against the deployed stage site. `--local` runs them against a local server it starts itself, with 150 ms of added latency, because the tests race a backend that answers instantly.
+- `website2:test`: website2's unit tests (`node --test`, offline).
+- `browser:test`: Playwright tests that run against the deployed stage site. `--local` runs them against a local server it starts itself, with 150 ms of added latency, because the tests race a backend that answers instantly. `test_website2.py` plays website2 at `/deathdice-stage/` (locally `/deathdice/`).
 - `py:lint` / `py:fmt`: ruff.
 - `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments. Both run `server:build` first.
 - `tf:destroy <stage|production>`: destroys the main stack only. It has no `--permanent` option, by design.

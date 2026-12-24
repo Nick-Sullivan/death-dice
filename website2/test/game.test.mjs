@@ -1,0 +1,168 @@
+// node --test (or: mise run website2:test)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ServerGame } from '../js/game.js';
+
+const d6 = (value) => ({ id: 'D6', value, is_death_dice: false });
+
+/** A gameState message's data, as the server sends it. */
+function stateOf({ version = 1, round = 1, complete = false, gameId = 'ABCD', players, spectators = [] }) {
+  return {
+    gameId, version, spectators, round: { id: round, complete },
+    players: players.map(({ id, nickname = id, rolls = [], finished = false, outcome = '', wins = 0, status = 'CONNECTED' }) => ({
+      id, nickname, turnFinished: finished, winCount: wins, rollResult: outcome, connectionStatus: status, rolls,
+    })),
+  };
+}
+
+const kinds = (events) => events.map((e) => e.t);
+const game = (opts = {}) => new ServerGame({ selfId: () => 'me', selfName: () => 'Me', ...opts });
+
+test('the first state is just shown: no throws are replayed', () => {
+  const events = game().update(stateOf({ players: [{ id: 'me' }, { id: 'bob', rolls: [[d6(3), d6(4)]], finished: true }] }));
+  assert.deepEqual(kinds(events), ['state']);
+  const bob = events[0].game.players.find((p) => p.id === 'bob');
+  assert.deepEqual(bob.rolls, [[{ id: 'D6', value: 3, death: false }, { id: 'D6', value: 4, death: false }]]);
+  assert.equal(events[0].game.code, 'ABCD');
+});
+
+test("a new throw plays once, before the state, landing on the server's dice", () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'me' }, { id: 'bob' }] }));
+  const after = stateOf({ version: 2, players: [{ id: 'me' }, { id: 'bob', rolls: [[d6(2), d6(2)]] }] });
+  const events = g.update(after);
+  assert.deepEqual(kinds(events), ['roll', 'state']);
+  assert.equal(events[0].pid, 'bob');
+  assert.deepEqual(events[0].dice.map((d) => d.value), [2, 2]);
+  assert.equal(events[0].count, 2);
+  assert.equal(events[0].round.finished, false);
+  assert.deepEqual(kinds(g.update(after)), ['state'], 'the same state again replays nothing');
+});
+
+test('every phone throws a given roll with the same seed', () => {
+  const states = [stateOf({ version: 1, players: [{ id: 'bob' }] }), stateOf({ version: 2, players: [{ id: 'bob', rolls: [[d6(5), d6(1)]] }] })];
+  const seeds = [game(), game()].map((g) => { g.update(states[0]); return g.update(states[1])[0].seed; });
+  assert.equal(seeds[0], seeds[1]);
+});
+
+test('two throws in one state play one after the other, the outcome on the last', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'bob' }] }));
+  const events = g.update(stateOf({ version: 3, players: [{ id: 'bob', rolls: [[d6(3), d6(3)], [d6(3)]], outcome: 'SHOWER', finished: true }] }));
+  assert.deepEqual(kinds(events), ['roll', 'roll', 'state']);
+  assert.deepEqual(events.slice(0, 2).map((e) => [e.count, e.outcome]), [[2, ''], [3, 'SHOWER']]);
+});
+
+test('your own throw keeps how hard and where you threw it', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'me' }] }));
+  const aim = { fx: 0.5, fz: 0.9, dx: 0, dz: -1 };
+  g.throwing({ intensity: 1, perfect: true, aim });
+  const [roll] = g.update(stateOf({ version: 2, players: [{ id: 'me', rolls: [[d6(6), d6(1)]] }] }));
+  assert.deepEqual([roll.intensity, roll.perfect, roll.aim], [1, true, aim]);
+});
+
+test('death dice arrive as death dice', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'bob', wins: 3 }] }));
+  const [roll] = g.update(stateOf({ version: 2, players: [{ id: 'bob', wins: 3, rolls: [[d6(1), d6(2), { id: 'D4', value: 4, is_death_dice: true }]] }] }));
+  assert.deepEqual(roll.dice.at(-1), { id: 'D4', value: 4, death: true });
+});
+
+test('a state older than one already shown is ignored', () => {
+  const g = game();
+  g.update(stateOf({ version: 5, players: [{ id: 'bob', rolls: [[d6(1), d6(2)]] }] }));
+  assert.deepEqual(g.update(stateOf({ version: 4, players: [{ id: 'bob' }] })), []);
+});
+
+test('a new game (codes get reused) starts counting versions again', () => {
+  const g = game();
+  g.update(stateOf({ version: 9, players: [{ id: 'bob' }] }));
+  assert.deepEqual(kinds(g.update(stateOf({ gameId: 'WXYZ', version: 1, players: [{ id: 'bob' }] }))), ['state']);
+});
+
+test('a new round fires once, before its state', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, round: 1, complete: true, players: [{ id: 'bob', rolls: [[d6(1), d6(2)]], finished: true, outcome: 'WINNER' }] }));
+  const next = stateOf({ version: 2, round: 2, players: [{ id: 'bob' }] });
+  assert.deepEqual(kinds(g.update(next)), ['newRound', 'state']);
+  assert.deepEqual(kinds(g.update(next)), ['state']);
+});
+
+test('after a gap (a new round and its throws in one state) the throws are shown landed, not replayed', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, round: 1, complete: true, players: [{ id: 'bob', rolls: [[d6(4), d6(4)], [d6(2)]], finished: true, outcome: 'WINNER' }] }));
+  const events = g.update(stateOf({ version: 4, round: 2, players: [{ id: 'bob', rolls: [[d6(2), d6(4)]], finished: true }] }));
+  assert.deepEqual(kinds(events), ['newRound', 'state']);
+  assert.deepEqual(events[1].game.players[0].rolls.flat().map((d) => d.value), [2, 4]);
+});
+
+test('the throw that ends the round carries the result', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'me', rolls: [[d6(5), d6(4)]], finished: true }, { id: 'bob' }] }));
+  const events = g.update(stateOf({
+    version: 2, complete: true,
+    players: [{ id: 'me', rolls: [[d6(5), d6(4)]], finished: true, outcome: 'WINNER', wins: 1 }, { id: 'bob', rolls: [[d6(1), d6(2)]], finished: true, outcome: 'SIP_DRINK' }],
+  }));
+  assert.deepEqual(kinds(events), ['roll', 'state'], 'no separate roundEnd');
+  assert.deepEqual(events[0].round, { finished: true, winners: ['me'] });
+  assert.equal(events[1].stats.me.wins, 1);
+  assert.equal(events[1].stats.bob.drinks, 1);
+  assert.equal(events[1].history.length, 1);
+});
+
+test('a round that ends without a throw (someone left) gets a roundEnd, once', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'me', rolls: [[d6(5), d6(4)]], finished: true }, { id: 'bob' }] }));
+  const over = stateOf({ version: 2, complete: true, players: [{ id: 'me', rolls: [[d6(5), d6(4)]], finished: true, outcome: 'WINNER' }] });
+  const events = g.update(over);
+  assert.deepEqual(kinds(events), ['state', 'roundEnd']);
+  assert.deepEqual(events[1].winners, ['me']);
+  assert.deepEqual(kinds(g.update({ ...over, version: 3 })), ['state']);
+});
+
+test('a round that was already over when you arrived is not announced', () => {
+  const events = game().update(stateOf({ complete: true, players: [{ id: 'bob', rolls: [[d6(1), d6(2)]], finished: true, outcome: 'WINNER' }] }));
+  assert.deepEqual(kinds(events), ['state']);
+});
+
+test('Mr Eleven keeps their real name, and the new title is announced with it', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'me' }, { id: 'bob', nickname: 'Bob', rolls: [[d6(5), d6(5)]] }] }));
+  const events = g.update(stateOf({
+    version: 2, complete: true,
+    players: [{ id: 'me', rolls: [[d6(1), d6(2)]], finished: true, outcome: 'SIP_DRINK' }, { id: 'bob', nickname: 'Mr Eleven', rolls: [[d6(5), d6(5)], [d6(1)]], finished: true, outcome: 'WINNER' }],
+  }));
+  const roll = events.filter((e) => e.t === 'roll').at(-1), { game: state } = events.at(-1);
+  assert.equal(state.mrEleven, 'bob');
+  assert.equal(state.players.find((p) => p.id === 'bob').name, 'Bob');
+  assert.equal(roll.round.newEleven, 'Bob');
+  assert.deepEqual(roll.round.winners, ['Mr Eleven']);
+});
+
+test('if you were already Mr Eleven when you arrived, you still see your own name', () => {
+  const [only] = game().update(stateOf({ players: [{ id: 'me', nickname: 'Mr Eleven' }, { id: 'bob' }] }));
+  assert.equal(only.game.players.find((p) => p.id === 'me').name, 'Me');
+});
+
+test('three players tied as the last three standing roll again', () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'a' }, { id: 'b', rolls: [[d6(3), d6(4)]] }, { id: 'c', rolls: [[d6(2), d6(5)]] }] }));
+  const tie = { finished: false, outcome: 'THREE_WAY_TIE' };
+  const [roll] = g.update(stateOf({ version: 2, players: [{ id: 'a', rolls: [[d6(1), d6(6)]], ...tie }, { id: 'b', rolls: [[d6(3), d6(4)]], ...tie }, { id: 'c', rolls: [[d6(2), d6(5)]], ...tie }] }));
+  assert.deepEqual(roll.round.tie3, ['a', 'b', 'c']);
+});
+
+test('spectators and players waiting to reconnect', () => {
+  const [only] = game().update(stateOf({ players: [{ id: 'bob', status: 'PENDING_TIMEOUT' }], spectators: [{ id: 'sue', nickname: 'Sue' }] }));
+  assert.equal(only.game.players[0].connected, false);
+  assert.deepEqual(only.game.spectators, [{ id: 'sue', name: 'Sue' }]);
+});
+
+test('your own look comes from this device', () => {
+  const g = game({ look: (id) => (id === 'me' ? { skins: ['gold', 'ruby'], mat: 'felt' } : {}) });
+  const [only] = g.update(stateOf({ players: [{ id: 'me' }, { id: 'bob' }] }));
+  const [mine, bob] = only.game.players;
+  assert.deepEqual([mine.skins, mine.mat], [['gold', 'ruby'], 'felt']);
+  assert.deepEqual([bob.skins, bob.mat], [['ivory', 'ivory'], 'classic']);
+});

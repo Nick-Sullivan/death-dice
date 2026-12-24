@@ -7,6 +7,7 @@ java = "17" # Android builds need a JDK with javac; matches CI (temurin 17)
 rust = "1.100.1" # game backend (server/)
 zig = "0.15.2" # cross-compiles the game Lambda for arm64 (used by cargo-lambda)
 "ubi:cargo-lambda/cargo-lambda" = "1.9.2"
+node = "22" # website2's unit tests
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -141,6 +142,11 @@ description = "Refill the stats cache from game history, e.g. after an environme
 quiet = true
 usage = 'arg "<env>" { choices "stage" "production" }'
 run = "python lambda/analytics/script/invoke_start_query.py --env ${usage_env}"
+
+[tasks."website2:test"]
+description = "Run website2's unit tests (node --test; offline)"
+dir = "website2"
+run = "node --test test/*.test.mjs"
 
 [tasks."flutter:get"]
 description = "Fetch Flutter packages"

@@ -204,6 +204,12 @@ pub fn game_state_message(game: &GameState) -> Value {
                     json!(crate::wire_json::to_string(&Value::Array(dice))),
                 );
             }
+            // The same dice grouped by throw, as JSON. The angus client needs the grouping
+            // (a first throw of a pair, snake eyes); older clients ignore it.
+            entry.insert(
+                "rolls".into(),
+                Value::Array(p.rolls.iter().map(|r| json!(r.dice)).collect()),
+            );
             Value::Object(entry)
         })
         .collect();
@@ -219,7 +225,8 @@ pub fn game_state_message(game: &GameState) -> Value {
         "gameId": game.id,
         "players": players,
         "spectators": spectators,
-        "round": {"complete": game.round_finished},
+        // `id` tells a new round from a resent state of the same one.
+        "round": {"id": game.round_id, "complete": game.round_finished},
         // The version this state was saved as. Messages can arrive out of order (two rolls at
         // once), so clients ignore any with a lower version than one they've already shown.
         "version": game.version,

@@ -231,6 +231,29 @@ async fn when_user_destroys_their_session() {
     assert_eq!(replies[0]["data"], json!(user.session_id));
 }
 
+#[tokio::test]
+async fn when_user_disconnects_after_destroying_their_session() {
+    let world = World::new();
+    let user = User::new(&world).await;
+    world
+        .send(&user.connection_id, "destroySession", json!({}))
+        .await
+        .unwrap();
+    world.disconnect(&user.connection_id).await.unwrap();
+
+    assert!(world.store_session_missing(&user.session_id).await);
+    let disconnected: Vec<_> = world
+        .events
+        .events("Websocket")
+        .into_iter()
+        .filter(|e| e["connection_id"] == json!(user.connection_id))
+        .collect();
+    assert!(
+        disconnected.is_empty(),
+        "no timeout for a session that's gone"
+    );
+}
+
 /// Knows one good token, for the account `real-account`.
 struct OneToken;
 

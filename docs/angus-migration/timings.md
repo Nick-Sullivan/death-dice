@@ -128,3 +128,38 @@ One function for every route, 1024 MB, connection ids read from the game item, p
 ### Non-200
 
 (none)
+
+## Batch 3 (angus client), stage, 2026-12-23
+
+Two runs of `mise run browser:test` from 17:58 to 18:00:26 Adelaide time (query window 17:58–18:02:30), now 25 tests: the 22 before plus `test_angus.py` against `/deathdice-stage/`. Both runs passed 25/25.
+
+| | batch 2 | batch 3 |
+|---|---|---|
+| invocations | 700 | 805 |
+| cold starts | 18, p50 107 ms | 17, p50 109 ms |
+| warm p50 / p95 / max | 31 / 74 / 282 ms | 28 / 80 / 458 ms |
+| `rollDice` warm p50 / p95 | 30 / 40 ms | 28 / 240 ms |
+| `rollDice` retried | 1 of 138 | 18 of 146 (at most 12) |
+| `$disconnect` retried | 31 of 84 (at most 6) | 34 of 101 (at most 8) |
+| non-200 | none | none |
+| max memory | 33 MB | 33 MB |
+
+- **`rollDice` retries come from `test_many_players`.** Its 10 players roll one after another as fast as the test clicks. Since `_click_and_read` (added after the batch 2 runs), a click no longer waits, so all 10 rolls write the same game item within ~300 ms. Every retried roll was in one of those two bursts (17:58:45 and 17:59:55), and all succeeded. This is optimistic locking under real contention, not a regression; the retry limit is 30.
+- The `gameState` message gained `rolls` and `round.id`; sizes and send times didn't change measurably.
+
+## Batch 3 (website2 client), stage, 2026-12-23
+
+The same two runs after `/deathdice-stage/` switched from the edited angus copy to `website2/`, from 21:14:28 to 21:16:51 Adelaide time (query window 21:14:20–21:18:50). `test_website2.py` replaces `test_angus.py`. Both runs passed 25/25.
+
+| | batch 3 (angus) | batch 3 (website2) |
+|---|---|---|
+| invocations | 805 | 801 |
+| cold starts | 17, p50 109 ms | 10, p50 134 ms |
+| warm p50 / p95 / max | 28 / 80 / 458 ms | 30 / 78 / 388 ms |
+| `rollDice` warm p50 / p95 | 28 / 240 ms | 31 / 92 ms |
+| `rollDice` retried | 18 of 146 (at most 12) | 19 of 146 (at most 10) |
+| `$disconnect` retried | 34 of 101 (at most 8) | 38 of 100 (at most 8) |
+| non-200 | none | none |
+| max memory | 33 MB | 32 MB |
+
+- The server didn't change between these runs, only the client, so the numbers are the same within run-to-run noise. The `rollDice` retries are still the `test_many_players` bursts.

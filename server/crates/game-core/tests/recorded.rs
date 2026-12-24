@@ -10,7 +10,7 @@ use game_core::models::{
 };
 use game_core::rules;
 use game_core::services::{game_state_message, game_state_recipients};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn fixture(name: &str) -> Value {
     let path = format!("{}/tests/fixtures/{name}.json", env!("CARGO_MANIFEST_DIR"));
@@ -253,6 +253,20 @@ fn game_state_messages_match_the_recorded_payloads() {
         // Added after these payloads were recorded
         assert_eq!(message["version"], game.version);
         message.as_object_mut().unwrap().remove("version");
+        assert_eq!(message["round"]["id"], game.round_id);
+        message["round"].as_object_mut().unwrap().remove("id");
+        for sent in message["players"].as_array_mut().unwrap() {
+            let player = game
+                .players
+                .iter()
+                .find(|p| public_player_id(&p.id) == sent["id"])
+                .unwrap();
+            let grouped: Vec<_> = player.rolls.iter().map(|r| json!(r.dice)).collect();
+            assert_eq!(
+                sent.as_object_mut().unwrap().remove("rolls"),
+                Some(json!(grouped))
+            );
+        }
         assert_eq!(message, case["data"]);
         assert_eq!(
             serde_json::to_value(game_state_recipients(&game)).unwrap(),

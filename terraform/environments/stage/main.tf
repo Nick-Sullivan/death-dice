@@ -59,6 +59,28 @@ module "s3_bucket" {
   }
 }
 
+# The pixel-art client (website2/) at 100percentofthetimehotspaghetti.com/deathdice-stage/ (bucket and CloudFront owned by
+# the website-hot-spaghetti project), pointing at this environment's websocket. The /dd/ folder
+# there is a hand-made copy that no terraform manages.
+
+moved {
+  from = module.hot_spaghetti_angus_page
+  to   = module.hot_spaghetti_deathdice_page
+}
+
+module "hot_spaghetti_deathdice_page" {
+  source                     = "./../../modules/website_files"
+  bucket_name                = "100percentofthetimehotspaghetti.com"
+  cloudfront_distribution_id = "E24P17EKDFHVYD"
+  source_folder              = "${path.root}/../../../website2"
+  key_prefix                 = "deathdice-stage/"
+  exclude_folders            = ["test"]
+  exclude                    = ["package.json"]
+  generated_files = {
+    "js/terraform.js" = local.website_config
+  }
+}
+
 # Users interact with an API URL
 
 module "game" {

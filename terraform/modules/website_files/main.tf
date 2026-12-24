@@ -21,14 +21,19 @@ locals {
   # Bucket key => file, after renames, skipping excluded and generated files
   files = {
     for path, file in module.template_files.files :
-    lookup(var.renames, path, path) => file
-    if !contains(var.exclude, path) && !contains(keys(var.generated_files), lookup(var.renames, path, path))
+    "${var.key_prefix}${lookup(var.renames, path, path)}" => file
+    if !contains(var.exclude, path)
+    && !anytrue([for folder in var.exclude_folders : startswith(path, "${folder}/")])
+    && !contains(keys(var.generated_files), lookup(var.renames, path, path))
   }
 
-  all_keys = concat(keys(local.files), keys(var.generated_files))
+  generated_files = { for path, content in var.generated_files : "${var.key_prefix}${path}" => content }
 
-  # One invalidation path per folder (a wildcard counts as a single path), or the file itself at the root
-  invalidation_paths = distinct([
+  all_keys = concat(keys(local.files), keys(local.generated_files))
+
+  # One invalidation path per folder (a wildcard counts as a single path), or the file itself at the root.
+  # Under a key prefix, one wildcard covers the lot (the folder's own URL included).
+  invalidation_paths = var.key_prefix != "" ? ["/${var.key_prefix}*"] : distinct([
     for key in local.all_keys : length(split("/", key)) > 1 ? "/${dirname(key)}/*" : "/${key}"
   ])
 }
@@ -44,7 +49,7 @@ resource "aws_s3_object" "files" {
 }
 
 resource "aws_s3_object" "generated_files" {
-  for_each     = var.generated_files
+  for_each     = local.generated_files
   bucket       = var.bucket_name
   key          = each.key
   content      = each.value
@@ -56,11 +61,16 @@ resource "aws_s3_object" "generated_files" {
 
 resource "terraform_data" "invalidate_cache" {
   # Re-runs whenever any uploaded file changes. Needs the aws CLI wherever terraform runs.
+  # Hashes what is uploaded (content and headers: CloudFront caches both), not the objects'
+  # attributes: a new object's attributes are only known during apply, and a trigger that
+  # changes between plan and apply fails the apply.
   triggers_replace = sha256(jsonencode(merge(
-    # Content and headers: CloudFront caches both, so a header-only change needs an invalidation too
-    { for key, object in aws_s3_object.files : key => [object.etag, object.cache_control] },
-    { for key, object in aws_s3_object.generated_files : key => [object.etag, object.cache_control] },
+    { for key, file in local.files : key => [file.digests.md5, file.content_type] },
+    { for key, content in local.generated_files : key => [md5(content), "no-cache"] },
   )))
+
+  # Invalidate only after the new files are in the bucket
+  depends_on = [aws_s3_object.files, aws_s3_object.generated_files]
 
   provisioner "local-exec" {
     command = "aws cloudfront create-invalidation --distribution-id ${var.cloudfront_distribution_id} --paths ${join(" ", [for path in local.invalidation_paths : "'${path}'"])}"

@@ -2,8 +2,9 @@
 //!
 //!   ws://localhost:8080/ws   the same protocol as the API Gateway websocket
 //!   http://localhost:8080/   the website (`website/`), pointed at the local websocket
+//!   http://localhost:8080/deathdice/   the pixel-art client (`website2/`), likewise
 //!
-//! Environment: PORT (8080), WEBSITE_DIR (website), RIGGED_DICE_ENABLED (false), DISCONNECT_TIMEOUT (60 seconds),
+//! Environment: PORT (8080), WEBSITE_DIR (website), WEBSITE2_DIR (website2), RIGGED_DICE_ENABLED (false), DISCONNECT_TIMEOUT (60 seconds),
 //! LATENCY_MS (0): a pause before each message is handled, to feel like a real network (API Gateway adds ~100ms+).
 
 use std::collections::HashMap;
@@ -100,6 +101,8 @@ async fn main() {
     };
     let port: u16 = env_or("PORT", 8080);
     let website = PathBuf::from(std::env::var("WEBSITE_DIR").unwrap_or_else(|_| "website".into()));
+    let website2 =
+        PathBuf::from(std::env::var("WEBSITE2_DIR").unwrap_or_else(|_| "website2".into()));
 
     let connections: Connections = Arc::default();
     let (timeouts_tx, mut timeouts_rx) = mpsc::unbounded_channel::<String>();
@@ -140,6 +143,9 @@ async fn main() {
     let app = axum::Router::new()
         .route("/ws", get(websocket))
         .route("/js/terraform.js", get(terraform_js))
+        // The same paths as on 100percentofthetimehotspaghetti.com
+        .route("/deathdice/js/terraform.js", get(terraform_js))
+        .nest_service("/deathdice", ServeDir::new(&website2))
         .fallback_service(ServeDir::new(&website))
         .with_state(state);
 

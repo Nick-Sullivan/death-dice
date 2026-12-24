@@ -46,9 +46,9 @@ mise run flutter:install --local # the app on your phone or emulator (Windows ad
 ```
 
 - The app is website2 in a WebView, logged in: native login screens, then the page, which gets your ID token from the app so games count towards your stats. Website changes reach the app without an app release.
-- `flutter:install --local` loads `http://127.0.0.1:8080/deathdice/` and runs `adb reverse`, so the phone reaches the server over the adb link. Login and stats use the server chosen in the app (production unless you've switched). The local server trusts any login.
+- `flutter:install --local` loads `http://127.0.0.1:8080/deathdice/` and runs `adb reverse`, so the phone reaches the server over the adb link. Login and stats use stage. The local server trusts any login.
 - `PORT`, `DISCONNECT_TIMEOUT` and `LATENCY_MS` change the server; `ADB` and `ANDROID_SERIAL` (or `--device`) choose the adb and the device.
-- A debug build can't install over the Play build (different signing keys). The task stops and says so; uninstalling the Play app wipes its saved login.
+- It installs "Death Dice (dev)" (`com.death_dice.dev`), a separate app next to the Play build. It never plays on production: stage, or with `--local` your laptop's game with stage logins.
 
 Testing (all offline unless noted):
 
@@ -77,7 +77,7 @@ mise run tf:apply stage               # server, websites, analytics
 
 # Promoting to production
 
-Push to `main`. `.github/workflows/deploy-production.yml` runs the Rust, Python and website2 tests, then `mise run tf:apply production --yes`, for any change under `server/`, `lambda/`, `website/`, `website2/` or `terraform/`. Flutter changes ship to the Play internal track instead (`flutter-release.yml`); Play production is a manual "Run workflow". That one build plays on production, or on stage for developers.
+Push to `main`. `.github/workflows/deploy-production.yml` runs the Rust, Python and website2 tests, then `mise run tf:apply production --yes`, for any change under `server/`, `lambda/`, `website/`, `website2/` or `terraform/`. In the same run, Flutter changes then ship to the Play internal track, after the backend; That one build plays on production, or on stage for developers. Test it from the internal track, then promote that same build to production in the Play Console. CI never ships to Play production. See `docs/deployment-rules.md`.
 
 - The workflow signs in to AWS with GitHub OIDC as the `DeathDiceGithubDeploy` role, which only `main` can assume. It's defined in `production_permanent`, so that stack is still applied by hand: `mise run tf:apply production --permanent`.
 - One-time setup: apply `production_permanent`, then set the repo variable `AWS_DEPLOY_ROLE_ARN` to its `github_deploy_role_arn` output.

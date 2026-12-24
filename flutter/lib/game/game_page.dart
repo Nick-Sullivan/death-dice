@@ -138,6 +138,7 @@ class _GamePageState extends State<GamePage> implements AppHost {
   @override
   Future<Map<String, Object>?> servers() async {
     final current = services.config.server;
+    if (services.servers.length < 2) return null;
     // Only developers ever get off production, so anyone there may go back.
     if (current == Server.production) {
       try {
@@ -151,14 +152,14 @@ class _GamePageState extends State<GamePage> implements AppHost {
     return {
       'current': current.name,
       'choices': [
-        for (final s in Server.values) {'name': s.name, 'label': s.label},
+        for (final s in services.servers) {'name': s.name, 'label': s.label},
       ],
     };
   }
 
   @override
   Future<void> useServer(String name) async {
-    final server = Server.values.byName(name);
+    final server = services.servers.byName(name);
     if (server == services.config.server) return;
     await WakelockPlus.disable();
     // After the page has had its answer.
@@ -181,7 +182,9 @@ class _GamePageState extends State<GamePage> implements AppHost {
               ? Unreachable(
                   server: services.config.server,
                   onRetry: _retry,
-                  onProduction: () => services.switchServer(Server.production),
+                  onProduction: services.servers.contains(Server.production)
+                      ? () => services.switchServer(Server.production)
+                      : null,
                 )
               : _webView(),
         ),

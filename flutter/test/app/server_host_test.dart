@@ -8,18 +8,20 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Serves each server's app-config.json, unless that server is [down].
-http.Client sites({Set<Server> down = const {}}) => MockClient((request) async {
-  final server = Server.values.firstWhere(
-    (s) => request.url.toString().startsWith(s.site),
-  );
-  if (down.contains(server)) throw Exception('unreachable');
-  return http.Response(
-    '{"analyticsUrl":"https://analytics.test/${server.name}",'
-    '"cognitoUserPool":"ap-southeast-2_${server.name}",'
-    '"cognitoClientId":"client-${server.name}"}',
-    200,
-  );
-});
+http.Client sites({Set<Server> down = const {}, int minVersionCode = 0}) =>
+    MockClient((request) async {
+      final server = Server.values.firstWhere(
+        (s) => request.url.toString().startsWith(s.site),
+      );
+      if (down.contains(server)) throw Exception('unreachable');
+      return http.Response(
+        '{"analyticsUrl":"https://analytics.test/${server.name}",'
+        '"cognitoUserPool":"ap-southeast-2_${server.name}",'
+        '"cognitoClientId":"client-${server.name}",'
+        '"minVersionCode":$minVersionCode}',
+        200,
+      );
+    });
 
 Future<SharedPreferences> prefsWith(Map<String, Object> values) async {
   SharedPreferences.setMockInitialValues(values);
@@ -31,7 +33,14 @@ void main() {
     tester,
   ) async {
     final prefs = await prefsWith({});
-    await tester.pumpWidget(ServerHost(prefs: prefs, client: sites()));
+    await tester.pumpWidget(
+      ServerHost(
+        prefs: prefs,
+        client: sites(),
+        servers: Server.values,
+        versionCode: 2000,
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Log in'), findsOneWidget);
@@ -43,7 +52,14 @@ void main() {
     tester,
   ) async {
     final prefs = await prefsWith({serverKey: 'stage'});
-    await tester.pumpWidget(ServerHost(prefs: prefs, client: sites()));
+    await tester.pumpWidget(
+      ServerHost(
+        prefs: prefs,
+        client: sites(),
+        servers: Server.values,
+        versionCode: 2000,
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Stage'), findsOneWidget);
@@ -64,6 +80,8 @@ void main() {
       ServerHost(
         prefs: prefs,
         client: sites(down: {Server.stage}),
+        servers: Server.values,
+        versionCode: 2000,
       ),
     );
     await tester.pumpAndSettle();
@@ -80,6 +98,8 @@ void main() {
       ServerHost(
         prefs: prefs,
         client: sites(down: {Server.production}),
+        servers: Server.values,
+        versionCode: 2000,
       ),
     );
     await tester.pumpAndSettle();
@@ -87,5 +107,42 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
     expect(find.text('Back to production'), findsNothing);
     expect(find.byType(FilledButton), findsOneWidget);
+  });
+
+  testWidgets('the dev app is stage only, even with production saved', (
+    tester,
+  ) async {
+    final prefs = await prefsWith({serverKey: 'production'});
+    await tester.pumpWidget(
+      ServerHost(
+        prefs: prefs,
+        client: sites(down: {Server.production}),
+        servers: Server.forBuild(release: false),
+        versionCode: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('Stage'), findsOneWidget);
+    expect(find.text('Back to production'), findsNothing);
+  });
+
+  testWidgets('a build older than the server supports must update', (
+    tester,
+  ) async {
+    final prefs = await prefsWith({});
+    await tester.pumpWidget(
+      ServerHost(
+        prefs: prefs,
+        client: sites(minVersionCode: 2010),
+        servers: Server.values,
+        versionCode: 2009,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Time to update'), findsOneWidget);
+    expect(find.text('Log in'), findsNothing);
   });
 }

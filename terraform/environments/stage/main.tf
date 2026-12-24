@@ -49,6 +49,9 @@ locals {
     analyticsUrl    = module.analytics.gateway_url
     cognitoUserPool = local.permanent_output.cognito_user_pool_id
     cognitoClientId = local.permanent_output.cognito_client_id
+    # App builds with a lower versionCode must update before they can play. Raise it to stop
+    # supporting old apps (the CI build's versionCode is 2000 + its run number); 0 = all.
+    minVersionCode = 0
   })
 
   tags = {

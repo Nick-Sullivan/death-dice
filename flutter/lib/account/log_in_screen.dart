@@ -135,7 +135,8 @@ class _LogInScreenState extends State<LogInScreen> {
         buildForgotPassword(),
         buildLogin(),
         buildSignUp(),
-        if (server != Server.production)
+        if (server != Server.production &&
+            services.servers.contains(Server.production))
           BackToProduction(
             onPressed: isLoading
                 ? null

@@ -21,6 +21,7 @@ class AppConfig {
     required this.analyticsUrl,
     required this.cognitoUserPool,
     required this.cognitoClientId,
+    this.minVersionCode = 0,
   });
 
   final Server server;
@@ -31,6 +32,10 @@ class AppConfig {
   final String analyticsUrl;
   final String cognitoUserPool;
   final String cognitoClientId;
+
+  /// Older app builds (lower versionCode) must update before they can play:
+  /// how the backend stops supporting old apps. Raised by hand in terraform.
+  final int minVersionCode;
 
   static const _websiteOverride = String.fromEnvironment('WEBSITE_URL');
 
@@ -68,6 +73,7 @@ class AppConfig {
       analyticsUrl: json['analyticsUrl'] as String,
       cognitoUserPool: json['cognitoUserPool'] as String,
       cognitoClientId: json['cognitoClientId'] as String,
+      minVersionCode: (json['minVersionCode'] as num?)?.toInt() ?? 0,
     );
   }
 }

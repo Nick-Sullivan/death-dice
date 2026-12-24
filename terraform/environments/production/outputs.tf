@@ -36,7 +36,7 @@ locals {
   EOT
 }
 
-# Read by app builds before 2027 (.github/workflows/flutter-release.yml built flutter/.env from it).
+# Read by app builds before 2027 (the old flutter-release.yml workflow built flutter/.env from it).
 # Apps now read js/app-config.json from the site instead (main.tf), so this can go once nothing needs it.
 resource "aws_ssm_parameter" "flutter_env" {
   name  = "/DeathDice/Production/FlutterEnv"

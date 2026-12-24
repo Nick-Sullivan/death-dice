@@ -47,6 +47,7 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        resValue("string", "app_name", "Death Dice")
     }
 
     signingConfigs {
@@ -61,6 +62,12 @@ android {
     }
 
     buildTypes {
+        // Debug builds (mise run flutter:install) are a separate app, "Death Dice (dev)": they
+        // install next to the Play build and only ever play on stage (lib/config/server.dart).
+        debug {
+            applicationIdSuffix = ".dev"
+            resValue("string", "app_name", "Death Dice (dev)")
+        }
         release {
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")

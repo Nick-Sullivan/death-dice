@@ -11,21 +11,37 @@ import 'package:death_dice/storage/local_store.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Points the app at a server: loads its settings, builds its services, and
 /// rebuilds the whole app when the server changes.
 class ServerHost extends StatefulWidget {
-  const ServerHost({super.key, required this.prefs, required this.client});
+  const ServerHost({
+    super.key,
+    required this.prefs,
+    required this.client,
+    required this.servers,
+    required this.versionCode,
+  });
 
   final SharedPreferences prefs;
   final http.Client client;
+
+  /// What this build may play on, the default first (`Server.forBuild`).
+  final List<Server> servers;
+
+  /// This build's versionCode, checked against the server's minimum.
+  final int versionCode;
 
   @override
   State<ServerHost> createState() => _ServerHostState();
 }
 
 class _ServerHostState extends State<ServerHost> {
-  late Server server = Server.named(widget.prefs.getString(serverKey));
+  late Server server = Server.named(
+    widget.prefs.getString(serverKey),
+    widget.servers,
+  );
   AppConfig? config;
   bool failed = false;
 
@@ -66,9 +82,18 @@ class _ServerHostState extends State<ServerHost> {
             ? Unreachable(
                 server: server,
                 onRetry: _load,
-                onProduction: () => _switch(Server.production),
+                onProduction: widget.servers.contains(Server.production)
+                    ? () => _switch(Server.production)
+                    : null,
               )
             : const PixelScreen(child: AccountHeading(loading: true)),
+      );
+    }
+    if (widget.versionCode < config.minVersionCode) {
+      return MaterialApp(
+        title: 'Death Dice',
+        theme: Pixel.theme(),
+        home: const UpdateRequired(),
       );
     }
     final cognito = CognitoClient(config, TokenStorage(widget.prefs));
@@ -78,13 +103,15 @@ class _ServerHostState extends State<ServerHost> {
       cognito: cognito,
       analytics: AnalyticsClient(config, cognito, widget.client),
       config: config,
+      servers: widget.servers,
       switchServer: _switch,
       child: MyApp(key: ValueKey(server)),
     );
   }
 }
 
-/// The server (or the connection) is down. Off production, the way back.
+/// The server (or the connection) is down. Off production, the way back
+/// (when this build has one).
 class Unreachable extends StatelessWidget {
   const Unreachable({
     super.key,
@@ -95,7 +122,7 @@ class Unreachable extends StatelessWidget {
 
   final Server server;
   final VoidCallback onRetry;
-  final VoidCallback onProduction;
+  final VoidCallback? onProduction;
 
   @override
   Widget build(BuildContext context) {
@@ -114,8 +141,37 @@ class Unreachable extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             FilledButton(onPressed: onRetry, child: const Text('Try again')),
-            if (server != Server.production)
+            if (onProduction != null && server != Server.production)
               BackToProduction(onPressed: onProduction),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// This build is older than the server supports.
+class UpdateRequired extends StatelessWidget {
+  const UpdateRequired({super.key});
+
+  static final store = Uri.parse(
+    'https://play.google.com/store/apps/details?id=com.death_dice',
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return PixelScreen(
+      child: PixelCard(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const PixelTitle('Time to update', size: 16),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () =>
+                  launchUrl(store, mode: LaunchMode.externalApplication),
+              child: const Text('Update'),
+            ),
           ],
         ),
       ),

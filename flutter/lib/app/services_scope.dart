@@ -18,6 +18,7 @@ class ServicesScope extends InheritedWidget {
     required this.cognito,
     required this.analytics,
     required this.config,
+    required this.servers,
     required this.switchServer,
     required super.child,
   });
@@ -27,6 +28,9 @@ class ServicesScope extends InheritedWidget {
   final CognitoClient cognito;
   final AnalyticsClient analytics;
   final AppConfig config;
+
+  /// What this build may play on (`Server.forBuild`).
+  final List<Server> servers;
 
   /// Points the app at another server: every screen is rebuilt, starting at
   /// that server's saved login (or its login screen).

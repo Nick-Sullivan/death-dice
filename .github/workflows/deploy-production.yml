@@ -1,8 +1,14 @@
 name: Deploy to production
 
-# Every push to main that touches the backend, the websites or the infrastructure runs the
-# tests, then `mise run tf:apply production --yes`. The Flutter app ships separately
-# (flutter-release.yml). Stage is never deployed from here: that's `mise run tf:apply stage`.
+# Every push to main deploys what it touched, in one run:
+#   backend: the backend, websites or infrastructure changed -> tests, then
+#            `mise run tf:apply production --yes`
+#   app:     the Flutter app changed -> tests, then a signed build to the Play internal track.
+#            It waits for the backend, so the site it reads its settings from
+#            (js/app-config.json) is deployed first, and it doesn't ship if the backend failed.
+# Run it by hand (Actions -> this workflow -> Run workflow) to redo either part. Play production is
+# never deployed from here: promote the tested internal build in the Play Console. Stage isn't
+# either: that's `mise run tf:apply stage`. Every step is a mise task, as it is locally.
 on:
   push:
     branches: [main]
@@ -12,28 +18,75 @@ on:
       - "website/**"
       - "website2/**"
       - "terraform/**"
+      - "flutter/**"
       - ".mise/config.toml"
       - ".github/workflows/deploy-production.yml"
   workflow_dispatch:
+    inputs:
+      backend:
+        description: "Test and apply the backend"
+        type: boolean
+        default: true
+      app:
+        description: "Build the app and upload it to the internal track"
+        type: boolean
+        default: true
 
-# One apply at a time, and never cancel one halfway through.
+# One deploy at a time, never cancelled halfway: applies must not overlap, and version codes
+# must reach Play in order.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 permissions:
   contents: read
-  id-token: write # GitHub OIDC -> the DeathDiceGithubDeploy role (production_permanent)
-
-env:
-  AWS_REGION: ap-southeast-2
-  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-  MISE_DISABLE_TOOLS: flutter,java
 
 jobs:
-  deploy:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.pick.outputs.backend }}
+      app: ${{ steps.pick.outputs.app }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BACKEND_INPUT: ${{ inputs.backend }}
+          APP_INPUT: ${{ inputs.app }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            backend=$BACKEND_INPUT
+            app=$APP_INPUT
+          elif files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" 2>/dev/null); then
+            echo "$files"
+            this=.github/workflows/deploy-production.yml
+            backend=$(echo "$files" | grep -qE "^(server|lambda|website|website2|terraform)/|^\.mise/config\.toml$|^$this$" && echo true || echo false)
+            app=$(echo "$files" | grep -qE "^flutter/|^$this$" && echo true || echo false)
+          else
+            # The previous commit isn't known (a force push): deploy everything.
+            backend=true
+            app=true
+          fi
+          echo "backend=$backend app=$app"
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC -> the DeathDiceGithubDeploy role (production_permanent)
+    env:
+      AWS_REGION: ap-southeast-2
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+      MISE_DISABLE_TOOLS: flutter,java
     steps:
       - uses: actions/checkout@v6
 
@@ -63,3 +116,78 @@ jobs:
 
       - name: Apply
         run: mise run tf:apply production --yes
+
+  app:
+    needs: [changes, backend]
+    # After the backend, or without it when the backend had nothing to do.
+    if: >-
+      always() && needs.changes.outputs.app == 'true'
+      && (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The build needs no AWS: the app reads each server's settings from its site at runtime
+    # (js/app-config.json, see flutter/lib/config/app_config.dart).
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+      MISE_DISABLE_TOOLS: rust,zig
+      # versionCode = base + this workflow's run number, so it only goes up. Run numbers belong
+      # to this workflow FILE: renaming it resets them, so don't. 2000 clears the last build of
+      # the old flutter-release.yml (1000 + run 14).
+      VERSION_CODE_BASE: 2000
+    steps:
+      - uses: actions/checkout@v6
+
+      # Flutter and Java come from .mise/config.toml, as they do locally.
+      - uses: jdx/mise-action@v5
+        with:
+          version: 2026.12.16
+
+      # Gradle's and pub's downloads: the dominant cost of a cold build.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: app-${{ hashFiles('flutter/pubspec.lock', 'flutter/android/**/*.gradle*', 'flutter/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: app-
+
+      - name: Test
+        run: |
+          mise run flutter:lint
+          mise run flutter:test
+
+      - name: Restore upload keystore
+        working-directory: flutter/android
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > upload-keystore.jks
+          cat > key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
+          keyAlias=${{ secrets.KEY_ALIAS }}
+          keyPassword=${{ secrets.KEY_PASSWORD }}
+          EOF
+
+      - name: Build signed app bundle
+        run: |
+          # Fully automatic versioning, nothing to bump by hand: the name is the UTC date + run
+          # number (distinct and sortable), the code is base + run number.
+          BUILD_NUMBER=$((VERSION_CODE_BASE + GITHUB_RUN_NUMBER))
+          BUILD_NAME="$(date -u +%Y.%m.%d).$GITHUB_RUN_NUMBER"
+          echo "Building $BUILD_NAME ($BUILD_NUMBER)"
+          mise run flutter:build --build-number "$BUILD_NUMBER" --build-name "$BUILD_NAME"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-release-bundle
+          path: flutter/build/app/outputs/bundle/release/app-release.aab
+
+      # Internal only. Production is a promotion in the Play Console, of this same bundle.
+      - name: Upload to Google Play
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.death_dice
+          releaseFiles: flutter/build/app/outputs/bundle/release/app-release.aab
+          tracks: internal
+          status: completed

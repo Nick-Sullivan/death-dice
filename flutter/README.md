@@ -1,6 +1,6 @@
 # death_dice
 
-The Death Dice Android app (Play package `com.death_dice`).
+The Death Dice Android app (Play package `com.death_dice`; debug builds are a separate app, `com.death_dice.dev`, that only plays on stage).
 
 ## Developing
 
@@ -15,23 +15,21 @@ It holds whichever environment was applied last.
 
 ## Releasing
 
-Releases are automatic (`.github/workflows/flutter-release.yml`), like the other apps:
+Releases are automatic (the `app` job of `.github/workflows/deploy-production.yml`, after the backend deploy in the same run):
 
-- **Every push to `main` that touches `flutter/`** runs `flutter test`, builds a signed bundle and ships it to the Play **internal** track.
-- **Production**: GitHub → Actions → *Deploy Flutter app to Google Play* → Run workflow → `production`.
-- **Versions are automatic.** The name is `YYYY.MM.DD.<run>` and the code is `1000 + <run>`, so never bump `pubspec.yaml`.
-- CI builds `.env` from the SSM parameter `/DeathDice/Production/FlutterEnv`, which the production terraform writes. A production rebuild is picked up by the next app build.
+- **Every push to `main` that touches `flutter/`** runs `mise run flutter:lint`, `flutter:test` and `flutter:build`, and ships the signed bundle to the Play **internal** track.
+- **Production**: promote the tested internal release in the Play Console. CI never does it.
+- **Versions are automatic.** The name is `YYYY.MM.DD.<run>` and the code is `2000 + <run>`, so never bump `pubspec.yaml`.
+- Nothing environment-specific is built in: the app reads each server's settings from its site (`js/app-config.json`), so the build needs no AWS.
 
 ### One-time setup
 
-1. `mise run tf:apply production --permanent` creates the GitHub OIDC provider and the `DeathDiceGithubFlutterRelease` role. Then run `mise run tf:apply production`, which writes the SSM parameter.
-2. In the GitHub repo, under Settings → Secrets and variables → Actions, add:
+1. In the GitHub repo, under Settings → Secrets and variables → Actions, add:
    - Secrets:
      - `ANDROID_KEYSTORE_BASE64`: `base64 -w0 upload-keystore.jks`
      - `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`: from `android/key.properties`
      - `PLAY_SERVICE_ACCOUNT_JSON`: the same service account the other apps use
-   - Variable `AWS_FLUTTER_RELEASE_ROLE_ARN`: the `github_flutter_release_role_arn` output of `production_permanent`.
-3. In the Play Console, under Users and permissions, give that service account release access to Death Dice.
+2. In the Play Console, under Users and permissions, give that service account release access to Death Dice.
 
 ### Signing locally
 

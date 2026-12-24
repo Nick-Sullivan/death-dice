@@ -15,7 +15,7 @@ Multiplayer drinking dice game. Rules are in README.md.
 - `lambda/history/` runs SQS → S3 history ETL. `lambda/analytics/` computes per-account stats with Athena and serves them through the `/statistics` API. That API needs a Cognito ID token in `Authorization` and returns the token's own account, whatever the body says. After an environment rebuild the stats cache is empty: refill it with `mise run analytics:backfill <env>`.
 - `flutter/` is the Android app: website2, logged in. It has native Cognito screens (log in, sign up, forgot password) in website2's style (`lib/app/theme.dart`), then shows the hosted website2 full screen in a WebView (`lib/game/game_page.dart`). It's built with Flutter 3.32.8 from mise.
   - One build plays on either server (`lib/config/server.dart`: each server's site URL). It reads the server's settings (analytics URL, Cognito pool and client) from that site's `js/app-config.json`, which terraform uploads, and keeps the last good copy. So rebuilding stage never needs an app build.
-  - Accounts in the production pool's `developers` group (`production_permanent`) get a Server choice in the lobby. Each server has its own Cognito pool, saved login and `LocalStore` keys (production's unprefixed, as before). A switch rebuilds the app's services (`lib/app/server_host.dart`).
+  - In the Play build, accounts in the production pool's `developers` group (`production_permanent`) get a Server choice in the lobby. The dev app only has stage. Each server has its own Cognito pool, saved login and `LocalStore` keys (production's unprefixed, as before). A switch rebuilds the app's services (`lib/app/server_host.dart`).
   - The page and the app talk over a JavaScript channel, `DeathDiceApp` (`website2/js/app.js` ↔ `lib/game/app_bridge.dart`): `hello` (email, plus `servers` for developers), `token` (a fresh ID token, which website2 sends with every `setNickname`), `stats` (`/statistics`, fetched by the app), `wake`, `logout` and `server` (switch). In a browser there's no channel, so website2 plays anonymously.
   - The WebView only navigates within the site's origin, because the page holds the ID token. Other links open in the browser.
   - Website changes reach the app without an app release. A change to the bridge needs both sides, and old app builds keep running, so keep it backward compatible.
@@ -45,7 +45,8 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments (`tf:apply` also takes `--yes`, which only the production deploy workflow uses). Both run `server:build` first.
 - `tf:destroy <stage|production>`: destroys the main stack only. It has no `--permanent` option, by design.
 - `flutter:get` / `flutter:run` / `flutter:test`. The app is Android-only now (webview_flutter has no Linux desktop).
-- `flutter:install [--local] [--device <serial>]`: builds a debug APK and installs it through Windows `adb.exe` (`ADB` env var). `--local` sets `--dart-define=WEBSITE_URL` (read in `app_config.dart`) to the local server's website2 and runs `adb reverse`; login and stats still use the server chosen in the app. Debug builds allow plain http for that. It never uninstalls: a Play build in the way stops it with a message.
+- `flutter:install [--local] [--device <serial>]`: builds the dev app (`com.death_dice.dev`, stage only) and installs it through Windows `adb.exe` (`ADB` env var), next to the Play build. `--local` sets `--dart-define=WEBSITE_URL` (read in `app_config.dart`) to the local server's website2 and runs `adb reverse`; login and stats still use stage. Debug builds allow plain http for that.
+- `flutter:build [--build-number] [--build-name]`: the release app bundle, as CI builds it.
 - `.env` is loaded by mise and VS Code. It sets PYTHONPATH for the history and analytics code.
 
 ## Conventions
@@ -59,9 +60,13 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - Nicknames in `SPECIAL_NAMES` (`rules.rs`) get rigged dice, only where `RIGGED_DICE_ENABLED=true` (stage and unit tests).
 
 ## Releases
+The rules are in `docs/deployment-rules.md`.
+
+One workflow, `.github/workflows/deploy-production.yml`, deploys whatever a push to `main` touched: the backend first, then the app, which waits for it (and doesn't ship if it failed).
 - Backend, websites and infrastructure: every push to `main` that touches `server/`, `lambda/`, `website/`, `website2/` or `terraform/` runs the tests and then `tf:apply production --yes` (`.github/workflows/deploy-production.yml`), as the `DeathDiceGithubDeploy` role from `production_permanent` (repo variable `AWS_DEPLOY_ROLE_ARN`). So a commit to `main` there is a production deploy. Stage is only ever deployed by hand.
-- Flutter app: every push to `main` that touches `flutter/` ships to the Play internal track (`.github/workflows/flutter-release.yml`). Versions are automatic, so never bump `pubspec.yaml`. CI runs `flutter test` first, so keep it green. Production is a manual "Run workflow". The build needs no AWS. The SSM parameter `/DeathDice/Production/FlutterEnv` and the `GithubFlutterRelease` role are left over from builds that bundled a `.env`.
-- Never change the Android `applicationId` (`com.death_dice`). Play would treat it as a new app.
+- Flutter app: every push to `main` that touches `flutter/` ships to the Play internal track (the workflow's `app` job; versionCode is 2000 + its run number). Versions are automatic, so never bump `pubspec.yaml`. CI runs the same mise tasks as you (`flutter:lint`, `flutter:test`, `flutter:build`), so keep them green. Play production is a promotion of that internal build in the Play Console, never CI. A manual "Run workflow" redoes the backend and/or the internal build. The build needs no AWS. The SSM parameter `/DeathDice/Production/FlutterEnv` and the `GithubFlutterRelease` role are left over from builds that bundled a `.env`.
+- Never change the Android `applicationId` (`com.death_dice`). Play would treat it as a new app. Debug builds are a separate app, `com.death_dice.dev` ("Death Dice (dev)"), that only plays on stage (`Server.forBuild`).
+- To stop supporting old apps, raise `minVersionCode` in `app_config` (both environments' `main.tf`): older builds then show "Time to update".
 
 ## Never without asking
 `terraform apply`/`destroy`, anything that touches AWS, committing `.env` files, or creating branches or committing anything.

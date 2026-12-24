@@ -179,14 +179,23 @@ description = "Run the Flutter app's tests (CI runs these before every release)"
 dir = "flutter"
 run = "flutter test"
 
+[tasks."flutter:build"]
+description = "Build the release app bundle for Play (CI runs this; signed if android/key.properties exists)"
+dir = "flutter"
+usage = '''
+flag "--build-number <n>" help="versionCode (CI: 2000 + run number)" default="1"
+flag "--build-name <name>" help="versionName (CI: YYYY.MM.DD.run)" default="0.1.0"
+'''
+run = "flutter build appbundle --release --build-number=$usage_build_number --build-name=$usage_build_name"
+
 [tasks."flutter:run"]
-description = "Run the Flutter app on a connected Android device or emulator (flutter run)"
+description = "Run the dev app (\"Death Dice (dev)\", stage only) on a connected Android device or emulator"
 dir = "flutter"
 run = "flutter run"
 
 [tasks."flutter:install"]
 quiet = true
-description = "Build a debug APK and install it on the phone or emulator through Windows adb. --local: the game from mise run server:run"
+description = "Build the dev app (\"Death Dice (dev)\", com.death_dice.dev, stage only) and install it through Windows adb, next to the Play build. --local: the game from mise run server:run"
 dir = "flutter"
 usage = '''
 flag "--local" help="Load the game from the local server through adb reverse (PORT defaults to 8080)"
@@ -205,23 +214,19 @@ if [ -z "$serial" ]; then
   exit 1
 fi
 if [ "$usage_local" = "true" ]; then
-  echo "game: http://127.0.0.1:$port/deathdice/ (local; login and stats use the server chosen in the app, production by default)"
+  echo "game: http://127.0.0.1:$port/deathdice/ (local; login and stats use stage)"
   flutter build apk --debug --dart-define=WEBSITE_URL=http://127.0.0.1:$port/deathdice/
   "$ADB" -s "$serial" reverse tcp:$port tcp:$port >/dev/null
 else
-  echo "game: the server chosen in the app (production by default; developers can switch to stage in the lobby)"
+  echo "game: stage (the dev app never plays on production)"
   flutter build apk --debug
 fi
 out=$("$ADB" -s "$serial" install -r "$(wslpath -w build/app/outputs/flutter-apk/app-debug.apk)" 2>&1 | tr -d '\r') || true
 echo "$out"
 case "$out" in
-  *INSTALL_FAILED_UPDATE_INCOMPATIBLE*)
-    echo "The installed app is signed with another key (probably the Play build)." >&2
-    echo "Uninstalling it wipes its saved login: $ADB -s $serial uninstall com.death_dice" >&2
-    exit 1 ;;
   *Success*) ;;
   *) exit 1 ;;
 esac
-"$ADB" -s "$serial" shell monkey -p com.death_dice -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+"$ADB" -s "$serial" shell monkey -p com.death_dice.dev -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 echo "installed and started on $serial"
 '''

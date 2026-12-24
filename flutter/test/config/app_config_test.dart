@@ -73,9 +73,16 @@ void main() {
     );
   });
 
-  test('an unknown saved server means production', () {
-    expect(Server.named(null), Server.production);
-    expect(Server.named('stage'), Server.stage);
-    expect(Server.named('mars'), Server.production);
+  test('an unknown or unavailable saved server means the default', () {
+    const play = Server.values;
+    expect(Server.named(null, play), Server.production);
+    expect(Server.named('stage', play), Server.stage);
+    expect(Server.named('mars', play), Server.production);
+    expect(Server.named('production', const [Server.stage]), Server.stage);
+  });
+
+  test('the Play build can use every server; the dev app never production', () {
+    expect(Server.forBuild(release: true), Server.values);
+    expect(Server.forBuild(release: false), [Server.stage]);
   });
 }

@@ -26,9 +26,10 @@ cd ~/wslprojects/death-dice
 
 ## Which backend it talks to
 
-Every build can play on production or stage. It starts on production. Accounts in the production
-pool's `developers` group get a **Server** choice in the lobby; stage has its own accounts and login
-screen, which has **Back to production**. The app reads each server's settings from
+The debug build is a separate app, **Death Dice (dev)** (`com.death_dice.dev`), and only ever plays
+on stage, with stage accounts. The Play build (`com.death_dice`) starts on production; accounts in the
+production pool's `developers` group get a **Server** choice in its lobby, and stage's login screen
+there has **Back to production**. The app reads each server's settings from
 `<site>js/app-config.json`, so stage must be applied (`mise run tf:apply stage`) to switch to it.
 `--local` builds load the local server's game, but login and stats still use the chosen server.
 
@@ -47,10 +48,9 @@ ADB=/mnt/c/Users/nickd/AppData/Local/Android/Sdk/platform-tools/adb.exe
   output.
 - If no device is listed, ask Nick to re-enable wireless debugging (the port changes each
   time). Don't try to pair yourself.
-- **Debug and Play builds are signed with different keys.** Installing one over the other fails
-  with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. The fix is `"$ADB" -s <serial> uninstall
-  com.death_dice`, which **wipes the saved login** — ask Nick before uninstalling.
-- Package id: `com.death_dice` (never change it; Play treats a new id as a new app).
+- The dev app installs next to the Play build; never uninstall the Play build (`com.death_dice`),
+  which wipes its saved login.
+- Play package id: `com.death_dice` (never change it; Play treats a new id as a new app).
 
 ## Drive & observe
 
@@ -62,8 +62,8 @@ ADB=/mnt/c/Users/nickd/AppData/Local/Android/Sdk/platform-tools/adb.exe
   scratchpad, then Read it to look).
 - Tap: `"$ADB" -s <serial> shell input tap X Y`; check the resolution first with
   `"$ADB" -s <serial> shell wm size`.
-- Launch: `"$ADB" -s <serial> shell monkey -p com.death_dice -c android.intent.category.LAUNCHER 1`
-- Logs: `"$ADB" -s <serial> logcat --pid=$("$ADB" -s <serial> shell pidof com.death_dice | tr -d '\r') -d | tail`
+- Launch: `"$ADB" -s <serial> shell monkey -p com.death_dice.dev -c android.intent.category.LAUNCHER 1`
+- Logs: `"$ADB" -s <serial> logcat --pid=$("$ADB" -s <serial> shell pidof com.death_dice.dev | tr -d '\r') -d | tail`
 - `adb shell input text` goes through the device shell: `<`, `>`, `|`, `(`, quotes and spaces
   get interpreted; type plain words, or `%s` for a space.
 
@@ -78,7 +78,7 @@ cd /mnt/c/Users/nickd && (nohup /mnt/c/Users/nickd/AppData/Local/Android/Sdk/emu
   -avd Pixel_3a_API_34_extension_level_7_x86_64 -no-snapshot-save -no-boot-anim > <scratch>/emulator.log 2>&1 &)
 for i in $(seq 1 40); do s=$("$ADB" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); [ "$s" = 1 ] && break; sleep 5; done
 "$ADB" -s emulator-5554 install -r "$(wslpath -w flutter/build/app/outputs/flutter-apk/app-debug.apk)"
-"$ADB" -s emulator-5554 shell monkey -p com.death_dice -c android.intent.category.LAUNCHER 1
+"$ADB" -s emulator-5554 shell monkey -p com.death_dice.dev -c android.intent.category.LAUNCHER 1
 ...
 "$ADB" -s emulator-5554 emu kill        # when done
 ```
@@ -102,11 +102,11 @@ for i in $(seq 1 40); do s=$("$ADB" -s emulator-5554 shell getprop sys.boot_comp
 ## Smoke test after a change
 
 Log in → the lobby says who's logged in → Stats → host a game → roll → back button opens the
-menu → leave → log out. For server-switching changes, as a `developers` account: Server → Stage
+menu → leave → log out. For server-switching changes, in the Play build as a `developers` account: Server → Stage
 (stage's login screen, or straight in) → Server → Production.
 
 ## Release builds
 
 Pushing to `main` (with changes under `flutter/`) ships to the Play internal track via
-`.github/workflows/flutter-release.yml`. To test that build instead of a debug one, uninstall
-the debug app (ask first) and install from the internal testing link.
+the `app` job of `.github/workflows/deploy-production.yml`. Install it from the internal testing
+link; it sits next to the dev app.

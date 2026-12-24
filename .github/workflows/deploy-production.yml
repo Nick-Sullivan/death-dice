@@ -28,6 +28,7 @@ permissions:
 env:
   AWS_REGION: ap-southeast-2
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  MISE_DISABLE_TOOLS: flutter,java
 
 jobs:
   deploy:
@@ -36,11 +37,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # Everything in .mise/config.toml except Flutter and Java, which only the app needs.
       - uses: jdx/mise-action@v2
         with:
           version: 2026.12.16
-          install_args: python uv terraform rust zig github:cargo-lambda/cargo-lambda node
 
       - uses: Swatinem/rust-cache@v2
         with:

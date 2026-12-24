@@ -163,3 +163,22 @@ The same two runs after `/deathdice-stage/` switched from the edited angus copy 
 | max memory | 33 MB | 32 MB |
 
 - The server didn't change between these runs, only the client, so the numbers are the same within run-to-run noise. The `rollDice` retries are still the `test_many_players` bursts.
+
+## Batch 4 (server physics), stage, 2026-12-24
+
+The same two runs after `rollDice` started simulating every throw on the server (Rapier, `game-physics`), from 14:55:29 to 14:57:50 Adelaide time (query window 14:55–14:59:50). Both runs passed 26/26; the new test is `test_website2_every_screen_shows_the_same_dice`.
+
+| | batch 3 (website2) | batch 4 |
+|---|---|---|
+| invocations | 801 | 841 |
+| cold starts | 10, p50 134 ms | 19, p50 115 ms |
+| warm p50 / p95 / max | 30 / 78 / 388 ms | 29 / 70 / 438 ms |
+| `rollDice` warm p50 / p95 | 31 / 92 ms | 30 / 95 ms |
+| `rollDice` `sim_ms` p50 / p95 / max | – | 1.2 / 10.4 / 12.3 ms |
+| `rollDice` retried | 19 of 146 (at most 10) | 23 of 152 (at most 10) |
+| `$disconnect` retried | 38 of 100 (at most 8) | 36 of 106 (at most 6) |
+| non-200 | none | none |
+| max memory | 32 MB | 31 MB |
+
+- The physics costs about 1 ms for a typical throw and at most 12 ms (hard or perfect throws run longer before the dice settle). `rollDice` is no slower overall, and memory didn't move, so 1024 MB is still plenty.
+- The `rollDice` retries are still the `test_many_players` bursts. A retried roll re-runs the simulation, which is deterministic, so it produces the same throw.

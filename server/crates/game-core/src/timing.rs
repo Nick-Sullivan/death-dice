@@ -26,6 +26,8 @@ pub struct RequestStats {
     pub notify: Duration,
     /// Connections messaged, counting each message separately.
     pub recipients: usize,
+    /// Time spent simulating dice throws.
+    pub sim: Duration,
     /// Conditional writes that lost a race and were retried.
     pub retries: u32,
     /// The public id of the player the request acted for, if any (never the session id).

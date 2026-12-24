@@ -1,7 +1,7 @@
 // node --test (or: mise run website2:test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ServerGame } from '../js/game.js';
+import { ServerGame, decodeFrames, decodeRest } from '../js/game.js';
 
 const d6 = (value) => ({ id: 'D6', value, is_death_dice: false });
 
@@ -165,4 +165,53 @@ test('your own look comes from this device', () => {
   const [mine, bob] = only.game.players;
   assert.deepEqual([mine.skins, mine.mat], [['gold', 'ruby'], 'felt']);
   assert.deepEqual([bob.skins, bob.mat], [['ivory', 'ivory'], 'classic']);
+});
+
+// The server's encoding (server/crates/game-physics/src/codec.rs): int16 LE, positions ×500, rotations ×32767
+const encode = (poses, slots) => {
+  const v = [];
+  poses.forEach((p, i) => { v.push(...p.slice(0, 3).map((x) => Math.round(x * 500)), ...p.slice(3).map((x) => Math.round(x * 32767))); if (slots) v.push(slots[i]); });
+  const b = Buffer.alloc(v.length * 2); v.forEach((x, i) => b.writeInt16LE(x, 2 * i));
+  return b.toString('base64');
+};
+const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 2e-3);
+
+test('frames and resting poses decode from the server\'s encoding', () => {
+  const a = [1.5, 0.8, -2.25, 0, 0.7071, 0, 0.7071], b = [-3, 12.5, 4, 0.5, -0.5, 0.5, -0.5];
+  const frames = decodeFrames(encode([a, b, b, a]), 2);
+  assert.equal(frames.length, 2);
+  assert.ok(near(frames[0][0], a) && near(frames[0][1], b) && near(frames[1][0], b) && near(frames[1][1], a));
+  const rest = decodeRest(encode([a, b], [3, 0]));
+  assert.deepEqual(rest.map((r) => r[1]), [3, 0]);
+  assert.ok(near(rest[0][0], a) && near(rest[1][0], b));
+  assert.equal(decodeFrames(encode([a]), 2), null, 'not a whole frame');
+  assert.equal(decodeRest('not base64!'), null);
+  assert.equal(decodeRest(undefined), null);
+});
+
+test("a roll carries the server's throw for the table to play, and the state where the dice rest", () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'me' }, { id: 'bob' }] }));
+  const end = [[1, 0.6, 2, 0, 0, 0, 1], [-1, 0.6, 2.5, 0, 0, 0, 1]], start = [[0, 3, 4, 0, 0, 0, 1], [1, 3, 4, 0, 0, 0, 1]];
+  const msg = stateOf({ version: 2, players: [{ id: 'me' }, { id: 'bob', rolls: [[d6(4), d6(2)]] }] });
+  msg.players[1].rest = encode(end, [2, 5]);
+  msg.throw = { pid: 'bob', count: 1, hz: 30, frames: encode([...start, ...end]), slots: [2, 5], hits: [[1, 0.4]], perfect: true };
+  const [roll, state] = g.update(msg);
+  assert.equal(roll.sim.hz, 30);
+  assert.deepEqual(roll.sim.slots, [2, 5]);
+  assert.deepEqual(roll.sim.hits, [[1, 0.4]]);
+  assert.equal(roll.sim.frames.length, 2);
+  assert.ok(near(roll.sim.frames[1][1], end[1]));
+  assert.equal(roll.perfect, true, "everyone sees the thrower's perfect throw");
+  const bob = state.game.players.find((p) => p.id === 'bob');
+  assert.deepEqual(bob.rest.map((r) => r[1]), [2, 5]);
+});
+
+test("a throw that isn't this roll's is ignored (the table simulates one itself)", () => {
+  const g = game();
+  g.update(stateOf({ version: 1, players: [{ id: 'bob' }] }));
+  const msg = stateOf({ version: 2, players: [{ id: 'bob', rolls: [[d6(4), d6(2)]] }] });
+  msg.throw = { pid: 'bob', count: 3, hz: 30, frames: encode([[0, 1, 0, 0, 0, 0, 1], [0, 1, 0, 0, 0, 0, 1]]), slots: [0, 0] };
+  const [roll] = g.update(msg);
+  assert.equal(roll.sim, null);
 });

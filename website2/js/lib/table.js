@@ -8,8 +8,19 @@ import { matOf, matCanvas, matOverlay, animateMat } from './mats.js';
 const pickSkin = (skin, k) => (Array.isArray(skin) ? skin[k % skin.length] || skin[0] : skin) || 'ivory';
 import { Flames } from './fire.js';
 import { SHAPES } from './dicegeo.js';
+import { TRAY, TRAY_W, TRAY_D } from './tray.js';
 
 const CANNON = window.CANNON;
+const TMP_Q = new THREE.Quaternion();
+/** In a small area the tray is drawn small, but no die is drawn smaller than this (of full size). */
+const MIN_DIE = 0.4;
+/** Put a die mesh at a tray pose. A die drawn bigger than its tray's scale (dieScale) is raised to match,
+ *  so it still sits on the felt; x and z stay exactly where the server put it. */
+function poseMesh(z, mesh, x, y, zz, q) {
+  const f = z.dieScale || 1;
+  mesh.scale.setScalar(f); mesh.position.set(x, y * f, zz);
+  if (q) mesh.quaternion.set(q[0], q[1], q[2], q[3]);
+}
 const ELEV = 58 * Math.PI / 180;   // camera angle above the table
 const GAP = 0.18, MID_GAP = 0.06, RAIL = 0.32;   // MID_GAP: between your area and everyone else's
 
@@ -150,7 +161,8 @@ export class Table {
       const resized = Math.abs((z.w || 0) - r.w) > 0.01 || Math.abs((z.d || 0) - r.d) > 0.01;
       z.w = r.w; z.d = r.d; z.mine = pid === me;
       z.group.position.set(r.cx, 0, r.cz);
-      if (resized) { this.outline(z); this.setFlames(pid, z.tier); this.refit(z); this.nameplate(z); this.streakplate(z); z.tint.scale.set(z.w, z.d, 1); z.tintRepeat = [z.w / 1.2, z.d / 1.2]; this.fitMat(z); if (z.snake) this.endSnake(z); }
+      this.refit(z);   // (the space under the top bar can change without the area changing size)
+      if (resized) { this.outline(z); this.setFlames(pid, z.tier); this.nameplate(z); this.streakplate(z); z.tint.scale.set(z.w, z.d, 1); z.tintRepeat = [z.w / 1.2, z.d / 1.2]; this.fitMat(z); if (z.snake) this.endSnake(z); }
       z.lines.material.color.set(z.matId !== 'classic' ? matOf(z.matId).rim : z.mine ? '#f6efdc' : '#e2b65b');
       z.lines.material.opacity = z.mine ? 0.9 : 0.45;
     }
@@ -196,8 +208,10 @@ export class Table {
     const mat = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#ffffff' }));
     mat.rotation.x = -Math.PI / 2; mat.position.y = 0.002; mat.renderOrder = -3; mat.receiveShadow = true; mat.visible = false; group.add(mat);
     const glow = new THREE.PointLight('#ff6a1a', 0, 6); glow.position.set(0, 1.2, 0); group.add(glow);
+    // the dice, in tray coordinates: fitTray() scales the tray into the area
+    const tray = new THREE.Group(); group.add(tray);
     this.board.add(group);
-    const z = { pid, group, lines, flames, stand, flat, glow, fireMat, tint, tintTo: 0, mat, matId: 'classic', dice: [], queue: [], playing: null, tier: 0, mine: false, w: 0, d: 0 };
+    const z = { pid, group, tray, lines, flames, stand, flat, glow, fireMat, tint, tintTo: 0, mat, matId: 'classic', dice: [], queue: [], playing: null, tier: 0, mine: false, w: 0, d: 0 };
     this.zones.set(pid, z);
     return z;
   }
@@ -269,31 +283,34 @@ export class Table {
 
   /** Animate a throw of new dice into a player's zone. dice: [{id,value,death}] */
   /** holdMs: don't count the throw as landed until at least this long from now (the host's own playback time). */
-  roll(pid, dice, { intensity = 0.5, seed = 1, skin = 'ivory', aim = null, perfect = false, holdMs = 0 } = {}) {
+  /** sim: the server's recorded throw ({ frames, slots, hits, hz }); without one it's simulated here. */
+  roll(pid, dice, { sim = null, intensity = 0.5, seed = 1, skin = 'ivory', aim = null, perfect = false, holdMs = 0 } = {}) {
     const z = this.zone(pid), until = performance.now() + holdMs;
-    return new Promise((resolve) => { z.queue.push({ dice, intensity, seed, skin, aim, perfect, until, resolve }); this.pump(z); });
+    return new Promise((resolve) => { z.queue.push({ dice, sim, intensity, seed, skin, aim, perfect, until, resolve }); this.pump(z); });
   }
   /** How much longer this player's throw has to play here (ms), 0 if none. */
   playMs(pid) {
     const p = this.zones.get(pid)?.playing; if (!p) return 0;
-    return Math.max(p.until - performance.now(), (p.sim.frames.length - 1) / (60 * this.speed) * 1000 - (performance.now() - p.start));
+    return Math.max(p.until - performance.now(), (p.sim.frames.length - 1) / (p.sim.hz * this.speed) * 1000 - (performance.now() - p.start));
   }
 
   pump(z) {
     if (z.playing || !z.queue.length) return;
     if (!z.w) { const job = z.queue.shift(); job.resolve(); return; }
     const job = z.queue.shift();
-    const still = z.dice.map((d) => ({ type: d.type, p: d.pose.slice(0, 3), q: { x: d.pose[3], y: d.pose[4], z: d.pose[5], w: d.pose[6] } }));
-    // Every phone plays the real throw (same strength, seed and perfect flag), so it takes about as long
-    // everywhere: other phones don't get the result before the thrower does, and everyone sees the big ones.
-    // (aim is only known on the thrower's own phone; elsewhere it's a straight throw.)
-    const sim = throwDice(CANNON, { zone: this.bounds(z), still, dice: job.dice.map((d) => d.id), intensity: job.intensity, seed: job.seed, from: 'bottom', aim: job.aim, perfect: job.perfect });
-    trimStill(sim);
+    // The server's throw, the same on every phone. Only without one (an old server) is it simulated here.
+    let sim = job.sim && job.sim.frames.length && job.sim.slots.length === job.dice.length ? job.sim : null;
+    if (!sim) {
+      const still = z.dice.map((d) => ({ type: d.type, p: d.pose.slice(0, 3), q: { x: d.pose[3], y: d.pose[4], z: d.pose[5], w: d.pose[6] } }));
+      const local = throwDice(CANNON, { zone: TRAY, still, dice: job.dice.map((d) => d.id), intensity: job.intensity, seed: job.seed, from: 'bottom', aim: job.aim, perfect: job.perfect });
+      trimStill(local);
+      sim = { frames: local.frames, hits: local.hits, slots: local.landed.map((l) => l.slot), hz: 60 };
+    }
     let k = z.dice.filter((d) => !d.death).length;
     const made = job.dice.map((d, i) => {
-      const labels = labelsFor(d.id, sim.landed[i].slot, d.value), sk = d.death ? '' : pickSkin(job.skin, k++);
+      const labels = labelsFor(d.id, sim.slots[i], d.value), sk = d.death ? '' : pickSkin(job.skin, k++);
       const mesh = createDie(d.id, labels, d.death ? DEATH_SKIN : skinOf(sk), d.death);
-      z.group.add(mesh);
+      z.tray.add(mesh);
       return { type: d.id, value: d.value, death: d.death, labels, mesh, pose: sim.frames.at(-1)[i], skin: sk };
     });
     z.skinSet = job.skin;
@@ -302,60 +319,74 @@ export class Table {
     this.applyFrame(z, 0);
   }
 
+  /** f: a frame number, fractional between frames (the server sends 30 a second; screens draw 60+). */
   applyFrame(z, f) {
-    const { sim, made } = z.playing;
-    const fr = sim.frames[Math.max(0, Math.min(f, sim.frames.length - 1))];
-    made.forEach((d, i) => { const p = fr[i]; d.mesh.position.set(p[0], p[1], p[2]); d.mesh.quaternion.set(p[3], p[4], p[5], p[6]); });
+    const { sim, made } = z.playing, n = sim.frames.length - 1;
+    f = Math.max(0, Math.min(f, n));
+    const i0 = Math.floor(f), i1 = Math.min(n, i0 + 1), t = f - i0, a = sim.frames[i0], b = sim.frames[i1];
+    made.forEach((d, i) => {
+      const p = a[i], q = b[i];
+      poseMesh(z, d.mesh, p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, p.slice(3));
+      if (t > 0) d.mesh.quaternion.slerp(TMP_Q.set(q[3], q[4], q[5], q[6]), t);
+    });
   }
 
-  /** Lay dice down instantly (joining mid-game, a missed roll, or a zone that changed size). */
-  place(z, dice, skin, seed) {
-    for (const d of z.dice) { z.group.remove(d.mesh); d.mesh.userData.dispose(); }
+  /** Lay dice down instantly (joining mid-game, or a missed roll). rest: where the server says they lie
+   *  ([[pose, slot], ...]); without it (an old server) they're laid out here. */
+  place(z, dice, skin, seed, rest = null) {
+    for (const d of z.dice) { z.tray.remove(d.mesh); d.mesh.userData.dispose(); }
     z.dice = [];
     if (!dice.length || !z.w) return;
-    const sim = throwDice(CANNON, { zone: this.bounds(z), dice: dice.map((d) => d.id), intensity: 0.3, seed, from: 'bottom', gentle: !z.mine });
+    let poses, slots;
+    if (rest && rest.length === dice.length) { poses = rest.map((r) => r[0]); slots = rest.map((r) => r[1]); }
+    else {
+      const sim = throwDice(CANNON, { zone: TRAY, dice: dice.map((d) => d.id), intensity: 0.3, seed, from: 'bottom', gentle: !z.mine });
+      poses = sim.frames.at(-1); slots = sim.landed.map((l) => l.slot);
+    }
     let k = 0; z.skinSet = skin;
     dice.forEach((d, i) => {
-      const labels = labelsFor(d.id, sim.landed[i].slot, d.value), pose = sim.frames.at(-1)[i], sk = d.death ? '' : pickSkin(skin, k++);
+      const labels = labelsFor(d.id, slots[i], d.value), pose = poses[i], sk = d.death ? '' : pickSkin(skin, k++);
       const mesh = createDie(d.id, labels, d.death ? DEATH_SKIN : skinOf(sk), d.death);
-      mesh.position.set(...pose.slice(0, 3)); mesh.quaternion.set(...pose.slice(3));
-      z.group.add(mesh);
+      poseMesh(z, mesh, pose[0], pose[1], pose[2], pose.slice(3));
+      z.tray.add(mesh);
       z.dice.push({ type: d.id, value: d.value, death: d.death, labels, mesh, pose, skin: sk });
     });
   }
+  /** The area changed size: scale the tray to fit it again. The dice keep their places in the tray. */
   refit(z) {
-    if (z.playing || !z.dice.length) return;
-    // keep the dice if they still fit, otherwise lay them out again
-    const b = this.bounds(z);
-    if (z.dice.every((d) => d.pose[0] > b.x0 && d.pose[0] < b.x1 && d.pose[2] > b.z0 && d.pose[2] < b.z1)) return;
-    const skin = z.skinSet || z.dice.find((d) => !d.death)?.skin || 'ivory';
-    this.place(z, z.dice.map((d) => ({ id: d.type, value: d.value, death: d.death })), skin, z.dice.length * 31 + 7);
+    const b = this.bounds(z), s = Math.max(0.01, Math.min((b.x1 - b.x0) / TRAY_W, (b.z1 - b.z0) / TRAY_D));
+    z.tray.position.set((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2);
+    z.tray.scale.setScalar(s);
+    z.dieScale = Math.max(1, MIN_DIE / s);
+    if (!z.playing) for (const d of z.dice) poseMesh(z, d.mesh, d.pose[0], d.pose[1], d.pose[2]);
   }
 
-  sync(pid, dice, skin) {
+  /** Show exactly these dice (and, with rest, exactly where the server says they lie). */
+  sync(pid, dice, skin, rest = null) {
     const z = this.zone(pid);
     if (z.playing || z.queue.length) return;
     if (!dice.length) this.dry(z);
     let k0 = 0; const want = z.dice.map((d) => (d.death ? '' : pickSkin(skin, k0++)));
-    const same = z.dice.length === dice.length && z.dice.every((d, i) => d.value === dice[i].value && d.type === dice[i].id && (d.death || d.skin === want[i]));
+    const there = !rest || (rest.length === z.dice.length && z.dice.every((d, i) => d.pose.every((v, j) => Math.abs(v - rest[i][0][j]) < 0.01)));
+    const same = there && z.dice.length === dice.length && z.dice.every((d, i) => d.value === dice[i].value && d.type === dice[i].id && (d.death || d.skin === want[i]));
     if (same) return;
     z.skinSet = skin;
     // skin change only: rebuild meshes in place
-    if (z.dice.length === dice.length && z.dice.every((d, i) => d.value === dice[i].value && d.type === dice[i].id)) {
+    if (there && z.dice.length === dice.length && z.dice.every((d, i) => d.value === dice[i].value && d.type === dice[i].id)) {
       for (const [i, d] of z.dice.entries()) {
         if (d.death || d.skin === want[i]) continue;
-        z.group.remove(d.mesh); d.mesh.userData.dispose();
+        z.tray.remove(d.mesh); d.mesh.userData.dispose();
         d.mesh = createDie(d.type, d.labels, skinOf(want[i]), false); d.skin = want[i];
-        d.mesh.position.set(...d.pose.slice(0, 3)); d.mesh.quaternion.set(...d.pose.slice(3)); z.group.add(d.mesh);
+        poseMesh(z, d.mesh, d.pose[0], d.pose[1], d.pose[2], d.pose.slice(3)); z.tray.add(d.mesh);
       }
       return;
     }
-    this.place(z, dice, skin, dice.length * 31 + 7);
+    this.place(z, dice, skin, dice.length * 31 + 7, rest);
   }
 
   clear(pid) {
     const z = this.zones.get(pid); if (!z) return;
-    for (const d of z.dice) { z.group.remove(d.mesh); d.mesh.userData.dispose(); }
+    for (const d of z.dice) { z.tray.remove(d.mesh); d.mesh.userData.dispose(); }
     z.dice = []; z.queue.forEach((j) => j.resolve()); z.queue = [];
     if (z.playing) { z.playing.resolve(); z.playing = null; }
     this.dry(z);
@@ -555,23 +586,23 @@ export class Table {
     this.splashes ||= [];
     for (const d of made) {
       if (d.skin !== 'splash' || d.death) continue;
-      const p = d.mesh.position; if (p.y > 1.1) continue;
+      const p = d.mesh.position; if (p.y / (z.dieScale || 1) > 1.1) continue;
       const near = (z.wet || []).some((w) => Math.hypot(w.position.x - p.x, w.position.z - p.z) < 0.35);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 12), new THREE.MeshBasicMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.9, depthWrite: false }));
-      ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.02, p.z); z.group.add(ring);
+      ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.02, p.z); z.tray.add(ring);
       const drops = [];
       for (let i = 0; i < 7; i++) {
         const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), new THREE.MeshBasicMaterial({ color: i % 2 ? '#8fd3ff' : '#e6f7ff', transparent: true }));
         const a = (i / 7) * Math.PI * 2 + Math.random() * 0.5, sp = 1.5 + Math.random() * 1.5 * power;
         b.position.set(p.x, 0.1, p.z); b.userData.v = [Math.cos(a) * sp, 2.5 + Math.random() * 2, Math.sin(a) * sp];
-        z.group.add(b); drops.push(b);
+        z.tray.add(b); drops.push(b);
       }
       this.splashes.push({ z, ring, drops, t: 0 });
       if (!near) {
         // a wet patch that stays until the dice are cleared
         const wet = new THREE.Mesh(new THREE.CircleGeometry(0.42 + Math.random() * 0.15, 9), new THREE.MeshBasicMaterial({ color: '#0d3d5e', transparent: true, opacity: 0.35, depthWrite: false }));
         wet.rotation.x = -Math.PI / 2; wet.rotation.z = Math.random() * 6; wet.position.set(p.x, 0.006, p.z); wet.renderOrder = -1;
-        z.group.add(wet); (z.wet ||= []).push(wet);
+        z.tray.add(wet); (z.wet ||= []).push(wet);
       }
     }
   }
@@ -583,11 +614,11 @@ export class Table {
       s.ring.scale.setScalar(1 + k * 2.2); s.ring.material.opacity = Math.max(0, 0.9 * (1 - k));
       for (const b of s.drops) { const v = b.userData.v; v[1] -= 18 * dt; b.position.x += v[0] * dt; b.position.y = Math.max(0.03, b.position.y + v[1] * dt); b.position.z += v[2] * dt; b.material.opacity = Math.max(0, 1 - k); }
       if (k < 1) return true;
-      s.z.group.remove(s.ring, ...s.drops); s.ring.geometry.dispose(); s.ring.material.dispose(); s.drops.forEach((b) => { b.geometry.dispose(); b.material.dispose(); });
+      s.z.tray.remove(s.ring, ...s.drops); s.ring.geometry.dispose(); s.ring.material.dispose(); s.drops.forEach((b) => { b.geometry.dispose(); b.material.dispose(); });
       return false;
     });
   }
-  dry(z) { for (const w of z.wet || []) { z.group.remove(w); w.geometry.dispose(); w.material.dispose(); } z.wet = []; }
+  dry(z) { for (const w of z.wet || []) { z.tray.remove(w); w.geometry.dispose(); w.material.dispose(); } z.wet = []; }
 
   /** A perfect throw: the player's area flashes gold a few times so everyone at the table notices. */
   flash(pid, color = '#ffd23a') {
@@ -600,6 +631,14 @@ export class Table {
   }
   isIdle() { for (const z of this.zones.values()) if (z.playing || z.queue.length) return false; return true; }
   isRolling(pid) { const z = this.zones.get(pid); return !!(z && (z.playing || z.queue.length)); }
+
+  /** Screen position (CSS px) of a point in a player's tray (where their dice are). */
+  trayScreenOf(pid, tx, tz) {
+    const z = this.zones.get(pid); if (!z) return null;
+    z.tray.updateMatrixWorld();
+    const v = new THREE.Vector3(tx, 0, tz).applyMatrix4(z.tray.matrixWorld).project(this.camera);
+    return { x: (v.x + 1) / 2 * this.canvas.clientWidth, y: (1 - v.y) / 2 * this.canvas.clientHeight };
+  }
 
   /** Screen position (CSS px) of a point in a zone, for HTML labels. */
   screenOf(pid, lx, lz, ly = 0) {
@@ -614,7 +653,7 @@ export class Table {
     for (const z of this.zones.values()) {
       if (z.tier) { anyFire = true; z.glow.intensity = (4 + z.tier * 3) * (0.85 + Math.random() * 0.3); }
       if (!z.playing) continue;
-      const p = z.playing, f = Math.max(0, Math.floor((t - p.start) / 1000 * 60 * this.speed));
+      const p = z.playing, f = Math.max(0, (t - p.start) / 1000 * p.sim.hz * this.speed);
       this.applyFrame(z, f);
       while (p.hit < p.sim.hits.length && p.sim.hits[p.hit][0] <= f) { this.onHit(p.sim.hits[p.hit][1], z.mine); if (p.made.some((d) => d.skin === 'splash' && !d.death)) this.splashHit(z, p.made, p.sim.hits[p.hit][1]); p.hit++; }
       if (f >= p.sim.frames.length - 1 && t >= p.until) { z.playing = null; p.resolve(); this.pump(z); }

@@ -210,6 +210,10 @@ pub fn game_state_message(game: &GameState) -> Value {
                 "rolls".into(),
                 Value::Array(p.rolls.iter().map(|r| json!(r.dice)).collect()),
             );
+            // Where those dice rest (game_physics::codec), so a phone that arrives late puts them there too
+            if let Some(rest) = &p.rest {
+                entry.insert("rest".into(), json!(rest));
+            }
             Value::Object(entry)
         })
         .collect();
@@ -245,6 +249,15 @@ pub fn game_state_recipients(game: &GameState) -> Vec<String> {
 /// Sends the game state to everyone in the game. Connection ids come from the game item itself;
 /// only people saved before it stored them need a session read.
 pub async fn notify_game_state(services: &Services, game: &GameState) -> Result<()> {
+    notify_game_state_with(services, game, None).await
+}
+
+/// The game's state to everyone in it, with the throw that just happened (if any) for them to play.
+pub async fn notify_game_state_with(
+    services: &Services,
+    game: &GameState,
+    throw: Option<Value>,
+) -> Result<()> {
     let people = game
         .players
         .iter()
@@ -262,7 +275,10 @@ pub async fn notify_game_state(services: &Services, game: &GameState) -> Result<
             },
         }
     }
-    let message = game_state_message(game);
+    let mut message = game_state_message(game);
+    if let (Some(throw), Value::Object(m)) = (throw, &mut message) {
+        m.insert("throw".into(), throw);
+    }
     notify_connections(
         services,
         &connection_ids,

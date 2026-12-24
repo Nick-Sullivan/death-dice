@@ -17,10 +17,14 @@ class AppConfig {
   final String cognitoUserPool;
   final String cognitoClientId;
 
+  static const _websocketOverride = String.fromEnvironment('WEBSOCKET_URL');
+
   static Future<AppConfig> load() async {
     await dotenv.load(fileName: '.env');
     return AppConfig(
-      websocketUrl: dotenv.env['WEBSOCKET_URL']!,
+      websocketUrl: _websocketOverride.isNotEmpty
+          ? _websocketOverride
+          : dotenv.env['WEBSOCKET_URL']!,
       analyticsUrl: dotenv.env['ANALYTICS_URL']!,
       cognitoUserPool: dotenv.env['COGNITO_USER_POOL']!,
       cognitoClientId: dotenv.env['COGNITO_CLIENT_ID']!,

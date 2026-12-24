@@ -1,0 +1,12 @@
+[package]
+name = "game-physics"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rapier3d = { version = "0.36", features = ["enhanced-determinism"] }
+base64 = "0.22"
+
+[dev-dependencies]
+serde_json.workspace = true

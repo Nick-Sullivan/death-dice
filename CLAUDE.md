@@ -9,6 +9,7 @@ Multiplayer drinking dice game. Rules are in README.md.
   - `crates/game-aws` holds the DynamoDB store, the API Gateway notifier, the EventBridge publisher, and the `game-lambda` binary. That binary maps websocket and SQS events to `Request`.
   - `Router::handle` logs one JSON line per request: `route`, `status`, `cold`, `total_ms`, `store_ms`, `store_calls`, `notify_ms`, `recipients`, `retries` and `player` (`timing.rs`). Logs Insights queries those fields directly. The baseline from before batch 2 is in `docs/angus-migration/timings.md`.
   - Every write sets `expires_at` a day ahead (`Transaction` in `store.rs`), and DynamoDB's TTL deletes abandoned items. So a session can point at a game that no longer exists, or at a code a newer game reuses. Treat both as "not in a game", never as an error (`game_with` in `services/game_state.rs`).
+  - `crates/game-physics` simulates dice throws with Rapier, with no AWS or async code. `rollDice` runs one throw per roll, in that player's fixed-size tray (`TRAY_W`×`TRAY_D` in `sim.rs`, which must match `website2/js/lib/tray.js`). It sends the recorded frames to every phone and stores where the dice rest on the player (`rest`). Shapes and face order are ported from `website2/js/lib/dicegeo.js`, and `tests/physics.rs` checks them against `tests/fixtures/shapes.json` (dumped from the JS) because the browser paints labels by face index. `cargo run -p game-physics --release --example stats` prints how throws come out, for tuning.
   - `crates/game-local` is an axum server with in-memory stores. It serves `website/` at `/`, `website2/` at `/deathdice/` (with the trailing slash), and the websocket at `/ws`, and does the disconnect timeout with a sleep. It needs no AWS.
   - The DynamoDB item shapes (`models.rs`) and the JSON text of messages and events (`wire_json.rs`) are fixed. History, analytics, the clients and the items already stored all depend on them. `tests/recorded.rs` checks them against the data in `game-core/tests/fixtures/`.
 - `lambda/history/` runs SQS → S3 history ETL. `lambda/analytics/` computes per-account stats with Athena and serves them through the `/statistics` API. That API needs a Cognito ID token in `Authorization` and returns the token's own account, whatever the body says. After an environment rebuild the stats cache is empty: refill it with `mise run analytics:backfill <env>`.
@@ -16,11 +17,11 @@ Multiplayer drinking dice game. Rules are in README.md.
 - `website/` is the original jQuery client, which terraform deploys to S3.
 - `website2/` is the pixel-art client, a plain ES-module site with no build step, built fresh on angus's look and 3D dice.
   - `js/net.js` holds the websocket. `js/game.js` turns each `gameState` into the events the table plays (`newRound`, `roll`, `state`, `roundEnd`); it has no DOM or network code, so `test/game.test.mjs` runs it in Node. `js/main.js` wires the page together, `js/ui/` holds the overlays, panels, labels, lobby and roll button, and `js/lib/` and `vendor/` are angus's rendering code, copied with only the import paths changed.
-  - The server decides every die; each phone animates the throws itself, landing on the server's values.
+  - The server decides every die and simulates every throw. Each phone plays the server's frames back (`table.js` `pump`), with each player's tray scaled to fit their area, so every screen shows the same throw and the same resting dice. A local cannon.js throw (`dicegeo.js`) is only a fallback for a state with no `throw` or `rest`.
   - `window.__dd` is the browser tests' hook.
   - Both environments upload it to `100percentofthetimehotspaghetti.com`: production at `/deathdice/`, stage at `/deathdice-stage/` (`module "hot_spaghetti_deathdice_page"`). `/dd/` there is a hand-made copy that nothing manages.
 - `angus/` is the original phone-hosted (PeerJS) pixel-art game. It is git-ignored reference material, an input to website2's design: read it, don't edit or deploy it.
-- All three clients speak the same websocket protocol. A protocol change has to be made in each. Additive fields are safe: `gameState` carries `rolls` (dice grouped by throw) and `round.id` for website2, and the older clients ignore them.
+- All three clients speak the same websocket protocol. A protocol change has to be made in each. Additive fields are safe. For website2, `gameState` carries `rolls` (dice grouped by throw), `round.id`, each player's `rest` (base64 int16 poses, `game-physics/src/codec.rs`) and, after a roll, `throw` (frames, slots and hits). `rollDice` takes optional `{intensity, perfect, aim}`. The older clients ignore all of these.
 - `terraform/environments/{stage,production}` each have a `*_permanent` stack (history bucket and Cognito) that must be applied first. It writes `permanent_values.json`, and the main stack reads that file.
   - The main stack generates `flutter/.env` and `website/js/terraform.js`. Don't hand-edit them.
   - State is kept in the S3 bucket `nicks-terraform-states`.
@@ -34,11 +35,12 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - `server:run`: runs the game locally at http://localhost:8080 with rigged dice. `PORT`, `DISCONNECT_TIMEOUT` and `LATENCY_MS` are env vars.
 - `server:build`: cross-builds the arm64 Lambda with cargo-lambda and zig, into `server/target/lambda/game-lambda/bootstrap`.
 - `website2:test`: website2's unit tests (`node --test`, offline).
-- `browser:test`: Playwright tests that run against the deployed stage site. `--local` runs them against a local server it starts itself, with 150 ms of added latency, because the tests race a backend that answers instantly. `test_website2.py` plays website2 at `/deathdice-stage/` (locally `/deathdice/`).
+- `browser:test`: Playwright tests (Chromium, plus Firefox for one test; `browser:setup` installs both) that run against the deployed stage site. `--local` runs them against a local server it starts itself, with 150 ms of added latency, because the tests race a backend that answers instantly. `test_website2.py` plays website2 at `/deathdice-stage/` (locally `/deathdice/`).
 - `py:lint` / `py:fmt`: ruff.
-- `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments. Both run `server:build` first.
+- `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments (`tf:apply` also takes `--yes`, which only the production deploy workflow uses). Both run `server:build` first.
 - `tf:destroy <stage|production>`: destroys the main stack only. It has no `--permanent` option, by design.
-- `flutter:get` / `flutter:run` / `flutter:test`.
+- `flutter:get` / `flutter:run [--local]` / `flutter:test`.
+- `flutter:install [--local] [--device <serial>]`: builds a debug APK and installs it through Windows `adb.exe` (`ADB` env var). `--local` sets `--dart-define=WEBSOCKET_URL` (read in `app_config.dart`) to the local server and runs `adb reverse`. It never uninstalls: a Play build in the way stops it with a message.
 - `.env` is loaded by mise and VS Code. It sets PYTHONPATH for the history and analytics code.
 
 ## Conventions
@@ -52,6 +54,7 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - Nicknames in `SPECIAL_NAMES` (`rules.rs`) get rigged dice, only where `RIGGED_DICE_ENABLED=true` (stage and unit tests).
 
 ## Releases
+- Backend, websites and infrastructure: every push to `main` that touches `server/`, `lambda/`, `website/`, `website2/` or `terraform/` runs the tests and then `tf:apply production --yes` (`.github/workflows/deploy-production.yml`), as the `DeathDiceGithubDeploy` role from `production_permanent` (repo variable `AWS_DEPLOY_ROLE_ARN`). So a commit to `main` there is a production deploy. Stage is only ever deployed by hand.
 - Flutter app: every push to `main` that touches `flutter/` ships to the Play internal track (`.github/workflows/flutter-release.yml`). Versions are automatic, so never bump `pubspec.yaml`. CI runs `flutter test` first, so keep it green. Production is a manual "Run workflow". CI reads `flutter/.env` from the SSM parameter that the production terraform writes.
 - Never change the Android `applicationId` (`com.death_dice`). Play would treat it as a new app.
 

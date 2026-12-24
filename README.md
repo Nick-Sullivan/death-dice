@@ -24,44 +24,64 @@ Rules:
 - If the player with the death dice wins two turns in a row, they upgrade their death dice (incrementing through the DnD dice set)
 - If two players tie with an 8, they are affected by quantam cockring hands, pulling their wrist down as far as it goes until they finish their drink.
 
-# Setting up
+# Developing locally
 
-Tools are pinned in `.mise/config.toml`.
+Everything runs on your machine: the server with in-memory stores, both websites, and the app. No AWS needed, except for the app's login and stats (below). Tools are pinned in `.mise/config.toml`; run `mise tasks` for the full list.
+
+Setting up, once:
 
 ```
 mise install
-mise run py:setup       # uv sync
-mise run browser:setup  # Playwright Chromium, only needed for browser tests
+mise run py:setup       # Python deps (uv sync)
+mise run browser:setup  # Playwright Chromium and Firefox, only for browser tests
 ```
 
-Deploying (the `_permanent` stack holds the history bucket and Cognito, apply it first):
+Playing:
 
 ```
-mise run tf:apply stage --permanent
-mise run tf:apply stage
+mise run server:run              # game server
+                                 #   http://localhost:8080             original website
+                                 #   http://localhost:8080/deathdice/  website2 (pixel art)
+mise run flutter:install --local # app on your phone or emulator, through Windows adb, talking to that server
+mise run flutter:run --local     # or flutter run (Linux desktop in WSL)
 ```
 
-Destroying:
+- `flutter:install --local` points the app's game connection at `ws://127.0.0.1:8080/ws` and runs `adb reverse`, so the phone reaches the server over the adb link. Login and stats still use whichever environment `flutter/.env` came from (the last `tf:apply`). The local server trusts any login.
+- `PORT`, `DISCONNECT_TIMEOUT` and `LATENCY_MS` change the server; `ADB` and `ANDROID_SERIAL` (or `--device`) choose the adb and the device.
+- A debug build can't install over the Play build (different signing keys). The task stops and says so; uninstalling the Play app wipes its saved login.
+
+Testing (all offline unless noted):
 
 ```
-mise run tf:destroy stage
-```
-
-Run `mise tasks` for everything else.
-
-# Developing locally
-
-To test locally, I use VSCode with extensions `Playwright Test`, `Live Server`, `Terraform`, `Python` and `rust-analyzer`.
-
-```
-mise run server:run            # run the game locally at http://localhost:8080
-mise run server:test           # Rust tests, offline
-mise run py:test               # Python unit tests, offline
-mise run browser:test          # Playwright against the deployed stage site
-mise run browser:test --local  # Playwright against a local server
+mise run server:test             # Rust
+mise run py:test                 # history and analytics
+mise run website2:test           # website2 (node --test)
+mise run flutter:test
+mise run browser:test --local    # Playwright against a local server it starts
 mise run server:lint / py:lint / flutter:lint
-mise run flutter:run
 ```
+# Promoting to stage
+
+Stage is a full copy of production, deployed from your machine with your AWS credentials:
+
+```
+mise run tf:apply stage --permanent   # once: history bucket and Cognito (never destroyed)
+mise run tf:apply stage               # server, websites, analytics
+```
+
+- `tf:apply` builds the arm64 game Lambda first, then shows the plan and asks before applying.
+- The game, at `https://100percentofthetimehotspaghetti.com/deathdice-stage/`, and the original website both talk to stage.
+- The apply also writes `flutter/.env` for stage, so `mise run flutter:install` (no `--local`) puts a stage app on your phone.
+- Check it with `mise run browser:test` (Playwright against stage). Rigged nicknames work on stage only.
+- `mise run tf:destroy stage` removes the main stack when you're done; the `_permanent` stack stays.
+
+# Promoting to production
+
+Push to `main`. `.github/workflows/deploy-production.yml` runs the Rust, Python and website2 tests, then `mise run tf:apply production --yes`, for any change under `server/`, `lambda/`, `website/`, `website2/` or `terraform/`. Flutter changes ship to the Play internal track instead (`flutter-release.yml`); Play production is a manual "Run workflow".
+
+- The workflow signs in to AWS with GitHub OIDC as the `DeathDiceGithubDeploy` role, which only `main` can assume. It's defined in `production_permanent`, so that stack is still applied by hand: `mise run tf:apply production --permanent`.
+- One-time setup: apply `production_permanent`, then set the repo variable `AWS_DEPLOY_ROLE_ARN` to its `github_deploy_role_arn` output.
+- `mise run tf:plan production` shows what the next push will change.
 
 # Architecture
 
@@ -71,39 +91,8 @@ mise run flutter:run
 
 - `server` contains the game backend (Rust): the game Lambda and a local server
 - `lambda` contains the history and analytics Lambda functions
-- `website` contains the website html, css, javascript and images
+- `website` contains the original website html, css, javascript and images
+- `website2` contains the pixel-art website (plain ES modules, no build step)
+- `flutter` contains the mobile app
 - `terraform` contains infrastructure as code
 - `tests` contains the Python unit tests and the Playwright browser tests
-
-# Profiling
-
-Running in VSCode will dump a `profile.prof` file. View it with `mise run py:profile`.
-
-# TODO
-
-- steal with single dice
-- order gamestate by join datetime
-- clean up logging
-- some browser tests have delays
-- flames for death dice
-- mr eleven first to roll, not first in list
-- Airhorn people that take too long
-- 4 4 1 1 should be death dice
-- death dice upgrade on 3 wins with two players
-
-# TODO analytics
-
-- consistent analytics gateway ID
-- get, not post
-
-# Stats
-
-- extracting 161 records (2370ms, 67/128 MB)
-- extracting 209 records (2507ms, 73/128 MB)
-- extracting 193 records (2601ms, 73/128 MB)
-- extracting 317 records (4596ms, 82/128 MB)
-
-- transforming 0 messages (98ms, 240/512 MB, -)
-- transforming 104 messages (1510ms, 240/512 MB, 12.7KB)
-- transforming 975 messages (3964ms, 245/512 MB, 27.4KB)
-- transforming 1322 messages (6256ms, 255/512 MB, 54.3KB)

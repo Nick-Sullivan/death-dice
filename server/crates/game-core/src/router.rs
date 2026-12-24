@@ -114,6 +114,7 @@ impl Router {
             store_ms = ms(stats.store),
             store_calls = stats.store_calls,
             notify_ms = ms(stats.notify),
+            sim_ms = ms(stats.sim),
             recipients = stats.recipients,
             retries = stats.retries,
             connection_id = connection_id.as_str(),
@@ -158,10 +159,11 @@ impl Router {
             // Everything else acts on the session bound to this connection, never a sessionId in the body.
             "destroySession" | "setNickname" | "createGame" | "joinGame" | "newRound"
             | "rollDice" | "startSpectating" | "stopSpectating" => {
-                let data = if matches!(route.as_str(), "setNickname" | "joinGame") {
-                    Some(data(&body)?)
-                } else {
-                    None
+                let data = match route.as_str() {
+                    "setNickname" | "joinGame" => Some(data(&body)?),
+                    // optional: the website and the app send none
+                    "rollDice" => data(&body).ok(),
+                    _ => None,
                 };
                 let Some(session_id) = websocket::lookup_session_id(s, cid).await else {
                     return Ok(Status::Forbidden);
@@ -195,7 +197,10 @@ impl Router {
                         game_state::join_game(s, sid, &game_id).await?;
                     }
                     "newRound" => game_state::new_round(s, sid).await?,
-                    "rollDice" => game_state::roll_dice(s, sid).await?,
+                    "rollDice" => {
+                        let inputs = game_state::throw_inputs(data.as_ref());
+                        game_state::roll_dice(s, sid, inputs).await?
+                    }
                     "startSpectating" => game_state::start_spectating(s, sid).await?,
                     "stopSpectating" => game_state::stop_spectating(s, sid).await?,
                     _ => unreachable!(),

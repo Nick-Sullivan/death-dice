@@ -206,6 +206,11 @@ pub struct Player {
     /// Missing on items written before it was added.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection_id: Option<String>,
+    /// Where this round's dice came to rest, encoded by `game_physics::codec::encode_rest`, so every
+    /// phone (and the next throw's physics) has them in the same place. Missing before the first throw
+    /// of a round, and on items written before server physics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<String>,
 }
 
 impl Player {
@@ -226,6 +231,7 @@ impl Player {
             rolls: vec![],
             connection_status: ConnectionStatus::Connected,
             connection_id,
+            rest: None,
         }
     }
 }
@@ -379,26 +385,28 @@ fn with_connection_id(mut m: Item, connection_id: &Option<String>) -> Attr {
 }
 
 fn player_to_attr(p: &Player) -> Attr {
-    with_connection_id(
-        [
-            ("id".into(), Attr::s(&p.id)),
-            ("account_id".into(), Attr::opt_s(&p.account_id)),
-            ("nickname".into(), Attr::opt_s(&p.nickname)),
-            ("win_counter".into(), Attr::n(p.win_counter)),
-            ("finished".into(), Attr::Bool(p.finished)),
-            ("outcome".into(), Attr::s(p.outcome.as_str())),
-            (
-                "rolls".into(),
-                Attr::L(p.rolls.iter().map(roll_to_attr).collect()),
-            ),
-            (
-                "connection_status".into(),
-                Attr::s(p.connection_status.as_str()),
-            ),
-        ]
-        .into(),
-        &p.connection_id,
-    )
+    let mut m: Item = [
+        ("id".into(), Attr::s(&p.id)),
+        ("account_id".into(), Attr::opt_s(&p.account_id)),
+        ("nickname".into(), Attr::opt_s(&p.nickname)),
+        ("win_counter".into(), Attr::n(p.win_counter)),
+        ("finished".into(), Attr::Bool(p.finished)),
+        ("outcome".into(), Attr::s(p.outcome.as_str())),
+        (
+            "rolls".into(),
+            Attr::L(p.rolls.iter().map(roll_to_attr).collect()),
+        ),
+        (
+            "connection_status".into(),
+            Attr::s(p.connection_status.as_str()),
+        ),
+    ]
+    .into();
+    // Only once there is one, so items written before it existed round-trip unchanged
+    if let Some(rest) = &p.rest {
+        m.insert("rest".into(), Attr::s(rest));
+    }
+    with_connection_id(m, &p.connection_id)
 }
 
 fn player_from_attr(a: &Attr) -> Result<Player> {
@@ -418,6 +426,7 @@ fn player_from_attr(a: &Attr) -> Result<Player> {
             .collect::<Result<_>>()?,
         connection_status: ConnectionStatus::parse(&r.s("connection_status")?)?,
         connection_id: r.opt_s("connection_id")?,
+        rest: r.opt_s("rest")?,
     })
 }
 

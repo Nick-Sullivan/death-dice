@@ -13,6 +13,11 @@ output "github_flutter_release_role_arn" {
   value       = aws_iam_role.github_flutter_release.arn
 }
 
+output "github_deploy_role_arn" {
+  description = "Set as the AWS_DEPLOY_ROLE_ARN variable in the GitHub repo"
+  value       = aws_iam_role.github_deploy.arn
+}
+
 // Write out variables for use in other terraforms
 
 resource "local_file" "terraform" {

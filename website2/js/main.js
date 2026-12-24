@@ -89,7 +89,7 @@ function onState(next) {
     table.setName(p.id, shown(p));
     table.setMat(p.id, p.mat);
     if (table.isRolling(p.id)) continue;   // (it lands on these dice; the roll's own callback catches up)
-    table.sync(p.id, p.rolls.flat(), p.skins);
+    table.sync(p.id, p.rolls.flat(), p.skins, p.rest);
     landed[p.id] = p.rolls.flat().length;
   }
   settle(updatePlates);
@@ -104,13 +104,13 @@ function onRoll(m) {
   const mine = m.pid === me(), here = table.order.includes(m.pid), seq = roundSeq;
   if (mine) pendingRoll = 0;
   if (m.perfect && here) table.flash(m.pid);
-  const thrown = here ? table.roll(m.pid, m.dice, { intensity: m.intensity, seed: m.seed, skin: m.skins, aim: m.aim, perfect: m.perfect }) : Promise.resolve();
+  const thrown = here ? table.roll(m.pid, m.dice, { sim: m.sim, intensity: m.intensity, seed: m.seed, skin: m.skins, aim: m.aim, perfect: m.perfect }) : Promise.resolve();
   thrown.then(() => {
     landed[m.pid] = m.count;
     // Once all their throws have landed, their area shows exactly the dice in the game (a state that
     // came in mid-throw couldn't sync it, and anything left over from before goes now)
     const now = view?.game.players.find((p) => p.id === m.pid);
-    if (here && now && !table.isRolling(m.pid)) { table.sync(m.pid, now.rolls.flat(), now.skins); landed[m.pid] = now.rolls.flat().length; }
+    if (here && now && !table.isRolling(m.pid)) { table.sync(m.pid, now.rolls.flat(), now.skins, now.rest); landed[m.pid] = now.rolls.flat().length; }
     if (seq !== roundSeq) { render(); return; }   // the next round started while this was still rolling
 
     if (here && m.outcome === 'SHOWER') { labels.shower(m.pid); sound.shower?.(); }
@@ -206,7 +206,8 @@ function roll(intensity, { aim = null, perfect = false } = {}) {
   if (perfect) { sound.hyah(); toast('<b>PERFECT THROW!</b>'); }
   pendingRoll = Date.now() + 3000;   // (until the server's answer comes back)
   serverGame.throwing({ intensity, perfect, aim });
-  net.send('rollDice');
+  // the server throws the dice: how hard, and for a fling where you let go and which way
+  net.send('rollDice', { intensity, perfect, ...(aim ? { aim } : {}) });
   render();
 }
 const rollButton = new RollButton({ button: $('#bRoll'), table, me, canRoll, dice: nextDice, onRoll: roll });
@@ -224,7 +225,9 @@ function render() {
   const roundDone = g.roundFinished && idle;
   $('#codeTxt').textContent = g.code;
   // the button vanished under your finger: let the press go, so it never comes back holding your dice
-  if (!rollButton.charging && rollButton.active) rollButton.reset();
+  if (!rollButton.charging && rollButton.active && !rollButton.waiting) rollButton.reset();
+  // your dice stay in your hand until the server's throw comes back (or doesn't)
+  if (rollButton.waiting && Date.now() > pendingRoll) rollButton.drop();
   const rollBtn = $('#bRoll');
   rollBtn.disabled = !ready && !rollButton.charging; rollBtn.classList.toggle('ready', ready);
   rollBtn.hidden = !mine || roundDone || !(ready || rollButton.charging);

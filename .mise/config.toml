@@ -77,8 +77,8 @@ dir = "server"
 run = "cargo lambda build --release --arm64 -p game-aws --bin game-lambda"
 
 [tasks."browser:setup"]
-description = "Install Playwright Chromium for the browser tests"
-run = "playwright install --with-deps chromium"
+description = "Install Playwright Chromium and Firefox for the browser tests"
+run = "playwright install --with-deps chromium firefox"
 
 [tasks."browser:test"]
 description = "Run the Playwright browser tests against deployed stage. --local runs them against a local server instead"
@@ -114,17 +114,20 @@ terraform -chdir=$dir init && terraform -chdir=$dir plan
 
 [tasks."tf:apply"]
 quiet = true
-description = "Terraform apply, e.g. mise run tf:apply stage [--permanent]"
+description = "Terraform apply, e.g. mise run tf:apply stage [--permanent] [--yes]"
 depends = ["server:build"]
 usage = '''
 arg "<env>" { choices "stage" "production" }
 flag "--permanent" help="Target the <env>_permanent stack (apply this first)"
+flag "--yes" help="Apply without asking (the production deploy workflow uses this)"
 '''
 run = '''
 dir=terraform/environments/${usage_env}
 if [ "$usage_permanent" = "true" ]; then dir="${dir}_permanent"; fi
+approve=""
+if [ "$usage_yes" = "true" ]; then approve="-auto-approve -input=false"; fi
 echo "terraform: $dir"
-terraform -chdir=$dir init && terraform -chdir=$dir apply
+terraform -chdir=$dir init -input=false && terraform -chdir=$dir apply $approve
 '''
 
 [tasks."tf:destroy"]
@@ -177,6 +180,60 @@ dir = "flutter"
 run = "flutter test"
 
 [tasks."flutter:run"]
-description = "Run the Flutter app"
+quiet = true
+description = "Run the Flutter app (flutter run). --local points the game at mise run server:run"
 dir = "flutter"
-run = "flutter run"
+usage = 'flag "--local" help="Talk to the local server (ws://localhost:$PORT/ws, PORT defaults to 8080)"'
+run = '''
+if [ "$usage_local" = "true" ]; then
+  flutter run --dart-define=WEBSOCKET_URL=ws://localhost:${PORT:-8080}/ws
+else
+  flutter run
+fi
+'''
+
+[tasks."flutter:install"]
+quiet = true
+description = "Build a debug APK and install it on the phone or emulator through Windows adb. --local: play against mise run server:run"
+dir = "flutter"
+usage = '''
+flag "--local" help="Talk to the local server through adb reverse (PORT defaults to 8080)"
+flag "--device <serial>" help="adb serial (default: ANDROID_SERIAL, else the first device adb lists)"
+'''
+run = '''
+set -e
+ADB="${ADB:-/mnt/c/Users/nickd/AppData/Local/Android/Sdk/platform-tools/adb.exe}"
+port="${PORT:-8080}"
+if [ ! -f .env ]; then
+  echo "flutter/.env is missing: it's written by mise run tf:apply <stage|production>" >&2
+  exit 1
+fi
+serial="${usage_device:-$ANDROID_SERIAL}"
+if [ -z "$serial" ]; then
+  serial=$("$ADB" devices | tr -d '\r' | awk 'NR>1 && $2=="device" {print $1; exit}')
+fi
+if [ -z "$serial" ]; then
+  echo "No device: turn on wireless debugging on the phone (or start the emulator), then check $ADB devices" >&2
+  exit 1
+fi
+if [ "$usage_local" = "true" ]; then
+  echo "game server: ws://127.0.0.1:$port/ws (local; login and stats still use flutter/.env's environment)"
+  flutter build apk --debug --dart-define=WEBSOCKET_URL=ws://127.0.0.1:$port/ws
+  "$ADB" -s "$serial" reverse tcp:$port tcp:$port >/dev/null
+else
+  echo "game server: $(grep -o 'WEBSOCKET_URL=.*' .env)"
+  flutter build apk --debug
+fi
+out=$("$ADB" -s "$serial" install -r "$(wslpath -w build/app/outputs/flutter-apk/app-debug.apk)" 2>&1 | tr -d '\r') || true
+echo "$out"
+case "$out" in
+  *INSTALL_FAILED_UPDATE_INCOMPATIBLE*)
+    echo "The installed app is signed with another key (probably the Play build)." >&2
+    echo "Uninstalling it wipes its saved login: $ADB -s $serial uninstall com.death_dice" >&2
+    exit 1 ;;
+  *Success*) ;;
+  *) exit 1 ;;
+esac
+"$ADB" -s "$serial" shell monkey -p com.death_dice -c android.intent.category.LAUNCHER 1 >/dev/null
+echo "installed and started on $serial"
+'''

@@ -3,6 +3,7 @@
 
 import { HeldDice } from '../lib/buttondice.js';
 import { clamp } from './dom.js';
+import { TRAY } from '../lib/tray.js';
 
 const CHARGE_PERIOD = 1400, PERFECT_WINDOW_MS = 17;
 export const CHARGE_PERFECT = 1 - (PERFECT_WINDOW_MS / 2) * 2 / CHARGE_PERIOD;
@@ -40,7 +41,7 @@ export class RollButton {
 
   /** Screen pixels per table unit where your dice land, so the dice in your hand match the ones on the felt. */
   unitPx() {
-    const t = this.table, z = t.zoneSize?.(this.me()), a = z && t.screenOf(this.me(), 0, 0), b = z && t.screenOf(this.me(), 1, 0);
+    const t = this.table, a = t.trayScreenOf(this.me(), 0, 0), b = t.trayScreenOf(this.me(), 1, 0);
     return a && b ? Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)) : 40;
   }
 
@@ -66,7 +67,11 @@ export class RollButton {
     this.held.move(e.clientX, e.clientY);
   }
 
-  endDrag() { this.held.drop(); this.button.classList.remove('lifted', 'picked'); this.drag = null; }
+  endDrag() { this.held.drop(); this.waiting = false; this.button.classList.remove('lifted', 'picked'); this.drag = null; }
+  /** The throw's gone to the server: the dice stay where your finger left them until drop(). */
+  letGo() { this.waiting = this.held.active; this.button.classList.remove('lifted', 'picked'); this.drag = null; }
+  /** The throw arrived (or never will): the dice in your hand go. */
+  drop() { if (this.waiting) this.endDrag(); }
 
   release() {
     if (!this.charging) return;
@@ -76,17 +81,18 @@ export class RollButton {
       // a fling: the speed and direction of the last ~120 ms of movement
       const a = d.pts[0], b = d.pts[d.pts.length - 1], ms = Math.max(16, b[2] - a[2]);
       const vx = (b[0] - a[0]) / ms * 1000, vy = (b[1] - a[1]) / ms * 1000, speed = Math.hypot(vx, vy);
-      const t = this.table, me = this.me(), z = t.zoneSize(me);
-      const tl = z && t.screenOf(me, -z.w / 2, -z.d / 2 + z.band), br = z && t.screenOf(me, z.w / 2, z.d / 2);
+      // where you let go, as a fraction of your tray (the server throws from there)
+      const t = this.table, me = this.me();
+      const tl = t.trayScreenOf(me, TRAY.x0, TRAY.z0), br = t.trayScreenOf(me, TRAY.x1, TRAY.z1);
       const fx = tl && br ? clamp((b[0] - tl.x) / (br.x - tl.x), 0.1, 0.9) : 0.5, fz = tl && br ? clamp((b[1] - tl.y) / (br.y - tl.y), 0.15, 0.95) : 0.9;
       // a gentle let-go just drops the dice; a flick sends them the way you flicked
       let dx = 0, dz = -1;
       if (speed > 250) { dx = vx / speed; dz = vy / speed; if (dz > -0.25) dz = -0.25; const l = Math.hypot(dx, dz); dx /= l; dz /= l; }
-      this.endDrag();
+      this.letGo();
       this.onRoll(clamp(0.15 + speed / (innerHeight * 3.2), 0.15, 1), { aim: { fx, fz, dx, dz } });
       return;
     }
-    this.endDrag();
+    this.letGo();
     if (level >= CHARGE_PERFECT) { this.onRoll(1, { perfect: true }); return; }   // let go right at the top of the sweep
     this.onRoll(0.3 + 0.7 * clamp(level, 0, 1), {});
   }

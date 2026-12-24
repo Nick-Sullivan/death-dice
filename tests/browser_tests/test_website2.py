@@ -19,8 +19,8 @@ MINE = "d.view.game.players.find((p) => p.id === d.me())"
 
 
 class Player:
-    def __init__(self, browser: Browser, name: str, query: str = ""):
-        self.context = browser.new_context(viewport={"width": 420, "height": 860})
+    def __init__(self, browser: Browser, name: str, query: str = "", size=(420, 860), touch=False):
+        self.context = browser.new_context(viewport={"width": size[0], "height": size[1]}, has_touch=touch)
         self.name = name
         self.page = self.open(query)
         self.page.fill("#nameIn", name)
@@ -135,3 +135,60 @@ def test_website2_unknown_code(browser: Browser):
     joe.page.click("#joinForm button")
     joe.page.wait_for_function("() => document.querySelector('#lobbyErr').textContent.includes('QQQQ')")
     assert joe.dd("d.playing") is False
+
+
+POSES = """() => {
+    const t = window.__dd.table, out = {};
+    for (const [pid, z] of t.zones) out[pid] = z.dice.map((d) => d.pose.map((v) => Math.round(v * 100) / 100));
+    return out;
+}"""
+
+
+def press_roll(player: Player, fling: bool):
+    """Throws with the real Roll button: a tap on a touch screen, or a mouse fling up the screen."""
+    page = player.page
+    page.wait_for_function("() => window.__dd.canRoll() && !document.querySelector('#bRoll').hidden")
+    box = page.locator("#bRoll").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    if not fling:
+        page.touchscreen.tap(x, y)
+        return
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for k in range(1, 8):
+        page.mouse.move(x + 5 * k, y - 40 * k)
+        page.wait_for_timeout(16)
+    page.mouse.up()
+
+
+def test_website2_every_screen_shows_the_same_dice(browser: Browser, playwright):
+    # The server simulates each throw, so a Chromium phone and a Firefox phone of different sizes show
+    # the same dice in the same places, and a reloaded page puts them back there too.
+    joe = Player(browser, "AVERAGE_JOE", size=(412, 915), touch=True)
+    firefox = playwright.firefox.launch()
+    try:
+        lucky = Player(firefox, "LUCKY_JOE", size=(360, 640))
+        code = joe.host()
+        lucky.join(code)
+        joe.start_round()
+        for p in (joe, lucky):
+            p.wait("d.view.game.roundId === 1")
+
+        # LUCKY_JOE throws doubles (6,6), so the button comes back for a follow-up throw
+        press_roll(lucky, fling=True)
+        lucky.wait(f"{MINE}.rolls.length === 1")
+        press_roll(lucky, fling=True)
+        lucky.wait(f"{MINE}.rolls.length === 2 && {MINE}.finished")
+        press_roll(joe, fling=False)
+        for p in (joe, lucky):
+            p.wait("d.view.game.roundFinished && d.table.isIdle()")
+
+        seen = joe.page.evaluate(POSES)
+        assert sorted(len(v) for v in seen.values()) == [2, 3]
+        assert lucky.page.evaluate(POSES) == seen, "the same dice in the same places on both screens"
+        lucky.page.reload()
+        lucky.in_game()
+        lucky.wait("d.table.isIdle()")
+        assert lucky.page.evaluate(POSES) == seen, "and after a reload"
+    finally:
+        firefox.close()

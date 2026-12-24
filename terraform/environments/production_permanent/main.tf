@@ -153,3 +153,86 @@ resource "aws_iam_role_policy" "github_flutter_release" {
   role   = aws_iam_role.github_flutter_release.id
   policy = data.aws_iam_policy_document.github_flutter_release.json
 }
+
+// GitHub Actions: lets .github/workflows/deploy-production.yml run `tf:apply production` on every
+// push to main. Trust is limited to this repo's main branch. Permissions cover the services the
+// production stack manages, its terraform state, and the CloudFront invalidation of the website2
+// upload. IAM is limited to roles and policies named DeathDice*.
+
+data "aws_iam_policy_document" "github_deploy_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${local.github_repository}:ref:refs/heads/main"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "github_deploy" {
+  statement {
+    sid = "ManagedServices"
+    actions = [
+      "apigateway:*",
+      "athena:*",
+      "cloudwatch:*",
+      "dynamodb:*",
+      "events:*",
+      "glue:*",
+      "lambda:*",
+      "logs:*",
+      "s3:*",
+      "sns:*",
+      "sqs:*",
+      "ssm:*",
+    ]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "InvalidateWebsite"
+    actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
+    resources = ["*"]
+  }
+  statement {
+    sid = "OwnRoles"
+    actions = [
+      "iam:*Role",
+      "iam:*RolePolicy",
+      "iam:*RolePolicies",
+      "iam:ListAttachedRolePolicies",
+      "iam:ListInstanceProfilesForRole",
+      "iam:TagRole",
+      "iam:UntagRole",
+      "iam:PassRole",
+    ]
+    resources = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/DeathDice*"]
+  }
+  statement {
+    sid       = "ReadPolicies"
+    actions   = ["iam:GetPolicy", "iam:GetPolicyVersion", "iam:ListPolicies"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role" "github_deploy" {
+  name                 = "${local.prefix}GithubDeploy"
+  description          = "Assumed by the death-dice production deploy workflow to run terraform apply"
+  assume_role_policy   = data.aws_iam_policy_document.github_deploy_assume.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy" "github_deploy" {
+  name   = "DeployProduction"
+  role   = aws_iam_role.github_deploy.id
+  policy = data.aws_iam_policy_document.github_deploy.json
+}

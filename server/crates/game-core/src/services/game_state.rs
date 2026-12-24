@@ -1,14 +1,18 @@
 //! Games: creating, joining and leaving them, rounds, rolls and spectating.
 
-use serde_json::json;
+use game_physics::codec::{decode_rest, encode_frames, encode_rest};
+use game_physics::{Aim, HZ, Inputs, Still, throw_dice};
+use serde_json::{Map, Value, json};
 
-use super::{Services, notify_connections, notify_game_state, with_retry};
+use super::{Services, notify_connections, notify_game_state, notify_game_state_with, with_retry};
 use crate::error::{GameError, Result};
 use crate::models::{
-    ConnectionStatus, GameAction, GameState, Player, RollResultNote, SessionAction, Spectator,
+    ConnectionStatus, Dice, GameAction, GameState, Player, Roll, RollResultNote, SessionAction,
+    Spectator, public_player_id,
 };
 use crate::rules;
 use crate::store::{AfterCommit, Transaction};
+use crate::timing;
 
 pub async fn create_game(services: &Services, session_id: &str) -> Result<GameState> {
     let (game, connection_id) = with_retry(|| async {
@@ -236,6 +240,7 @@ pub async fn new_round(services: &Services, session_id: &str) -> Result<()> {
             player.outcome = RollResultNote::None;
             player.finished = false;
             player.rolls.clear();
+            player.rest = None;
         }
         let mut tx = Transaction::new();
         tx.put_game(&mut game);
@@ -250,7 +255,92 @@ pub async fn new_round(services: &Services, session_id: &str) -> Result<()> {
     Ok(())
 }
 
-pub async fn roll_dice(services: &Services, session_id: &str) -> Result<()> {
+/// How the phone threw, from `rollDice`'s optional data: `{intensity, perfect, aim: {fx, fz, dx, dz}}`.
+/// Anything missing or odd falls back to an ordinary throw (the website and the app send nothing).
+pub fn throw_inputs(data: Option<&Map<String, Value>>) -> Inputs {
+    let mut inputs = Inputs::default();
+    let Some(data) = data else {
+        return inputs;
+    };
+    let num = |m: &Map<String, Value>, k: &str| m.get(k).and_then(Value::as_f64);
+    if let Some(i) = num(data, "intensity") {
+        inputs.intensity = i;
+    }
+    inputs.perfect = data
+        .get("perfect")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if let Some(a) = data.get("aim").and_then(Value::as_object)
+        && let (Some(fx), Some(fz), Some(dx), Some(dz)) =
+            (num(a, "fx"), num(a, "fz"), num(a, "dx"), num(a, "dz"))
+    {
+        inputs.aim = Some(Aim { fx, fz, dx, dz });
+    }
+    inputs
+}
+
+/// FNV-1a: the throw's seed, from things every retry of the same roll agrees on.
+fn seed(text: &str) -> u32 {
+    text.bytes().fold(0x811c_9dc5u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
+}
+
+/// Simulates `roll` landing in `player`'s tray among their earlier dice this round, records where
+/// everything rests on the player, and returns the throw for every phone to play back.
+fn throw(game_id: &str, round_id: i64, player: &mut Player, roll: &Roll, inputs: &Inputs) -> Value {
+    let start = std::time::Instant::now();
+    let earlier: Vec<&Dice> = player.rolls.iter().flat_map(|r| &r.dice).collect();
+    let mut rest = player
+        .rest
+        .as_deref()
+        .and_then(decode_rest)
+        .unwrap_or_default();
+    // Rest poses that don't match the dice (an item from before server physics) are no use
+    let known = rest.len() == earlier.len();
+    let still: Vec<Still> = if known {
+        earlier
+            .iter()
+            .zip(&rest)
+            .map(|(d, (pose, _))| Still {
+                die: d.id.clone(),
+                pose: *pose,
+            })
+            .collect()
+    } else {
+        vec![]
+    };
+    let dice: Vec<&str> = roll.dice.iter().map(|d| d.id.as_str()).collect();
+    let pid = public_player_id(&player.id);
+    let count = player.rolls.len() + 1;
+    let thrown = throw_dice(
+        &dice,
+        &still,
+        inputs,
+        seed(&format!("{game_id}:{round_id}:{pid}:{count}")),
+    );
+    rest.extend(
+        thrown
+            .rest()
+            .iter()
+            .copied()
+            .zip(thrown.slots.iter().copied()),
+    );
+    player.rest = known.then(|| encode_rest(&rest));
+    timing::record(|s| s.sim += start.elapsed());
+    json!({
+        "pid": pid,
+        "count": count,
+        "hz": HZ,
+        "frames": encode_frames(&thrown.frames),
+        "slots": thrown.slots,
+        "hits": thrown.hits.iter().map(|&(f, s)| json!([f, (s * 100.0).round() / 100.0])).collect::<Vec<_>>(),
+        "intensity": inputs.intensity,
+        "perfect": inputs.perfect,
+    })
+}
+
+pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) -> Result<()> {
     let changed = with_retry(|| async {
         let (session_id, mut game) = session_game(services, session_id).await?;
         let is_mr_eleven = game.mr_eleven == session_id;
@@ -268,6 +358,7 @@ pub async fn roll_dice(services: &Services, session_id: &str) -> Result<()> {
             services.config.rigged_dice_enabled,
             &*services.pick,
         )?;
+        let thrown = throw(&game.id, game.round_id, player, &new_roll, &inputs);
         player.rolls.push(new_roll);
         let result = rules::calculate_individual_result(&player.rolls, is_mr_eleven);
         player.finished = result.turn_finished;
@@ -282,12 +373,12 @@ pub async fn roll_dice(services: &Services, session_id: &str) -> Result<()> {
         let mut tx = Transaction::new();
         tx.put_game(&mut game);
         services.commit(tx).await?;
-        Ok(Some(game))
+        Ok(Some((game, thrown)))
     })
     .await?;
 
-    if let Some(game) = changed {
-        notify_game_state(services, &game).await?;
+    if let Some((game, thrown)) = changed {
+        notify_game_state_with(services, &game, Some(thrown)).await?;
     }
     Ok(())
 }

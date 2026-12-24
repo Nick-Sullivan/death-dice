@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/game-core", "crates/game-aws", "crates/game-local"]
+members = ["crates/game-core", "crates/game-aws", "crates/game-local", "crates/game-physics"]
 
 [workspace.package]
 edition = "2024"
@@ -8,6 +8,7 @@ rust-version = "1.100"
 
 [workspace.dependencies]
 game-core = { path = "crates/game-core" }
+game-physics = { path = "crates/game-physics" }
 async-trait = "0.1"
 futures = "0.3"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }

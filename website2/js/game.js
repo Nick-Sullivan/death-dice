@@ -15,6 +15,41 @@ function seedOf(text) {
 }
 
 const toDie = (d) => ({ id: d.id, value: d.value, death: !!d.is_death_dice });
+
+// The server's poses (server/crates/game-physics/src/codec.rs): little-endian int16s in base64. A pose is
+// x, y, z in 1/500ths of a table unit, then the rotation quaternion's x, y, z, w scaled by 32767.
+function int16s(text) {
+  if (typeof text !== 'string' || !text) return null;
+  try {
+    const bin = atob(text), out = new Array(bin.length >> 1);
+    for (let i = 0; i < out.length; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); out[i] = v > 32767 ? v - 65536 : v; }
+    return bin.length % 2 ? null : out;
+  } catch { return null; }
+}
+const pose = (v, at) => [v[at] / 500, v[at + 1] / 500, v[at + 2] / 500, v[at + 3] / 32767, v[at + 4] / 32767, v[at + 5] / 32767, v[at + 6] / 32767];
+/** A throw's frames: one pose per die in each. Null if it isn't one. */
+export function decodeFrames(text, dice) {
+  const v = int16s(text);
+  if (!v || !dice || v.length % (7 * dice)) return null;
+  const frames = [];
+  for (let at = 0; at < v.length; at += 7 * dice) frames.push(Array.from({ length: dice }, (_, i) => pose(v, at + 7 * i)));
+  return frames;
+}
+/** Where a player's dice rest: [[pose, slot], ...]. Null if it isn't that. */
+export function decodeRest(text) {
+  const v = int16s(text);
+  if (!v || v.length % 8) return null;
+  const out = [];
+  for (let at = 0; at < v.length; at += 8) out.push([pose(v, at), Math.max(0, v[at + 7])]);
+  return out;
+}
+/** The server's recorded throw, ready for the table to play; null if this message has none for it. */
+function simOf(thrown, pid, count, dice) {
+  if (!thrown || thrown.pid !== pid || thrown.count !== count || !Array.isArray(thrown.slots)) return null;
+  const frames = decodeFrames(thrown.frames, dice);
+  if (!frames || !frames.length || thrown.slots.length !== dice) return null;
+  return { frames, slots: thrown.slots, hits: Array.isArray(thrown.hits) ? thrown.hits : [], hz: thrown.hz || 30 };
+}
 export const total = (rolls) => rolls.flat().reduce((sum, d) => sum + d.value, 0);
 
 export class ServerGame {
@@ -70,7 +105,9 @@ export class ServerGame {
       const count = p.rolls.slice(0, upTo).flat().length, last = k === throws.length - 1;
       out.push({
         t: 'roll', pid: p.id, name: this.shown(game, p), dice, count,
-        intensity: thrown?.intensity ?? 0.6, perfect: !!thrown?.perfect, aim: thrown?.aim || null,
+        // the server's throw (the same on every phone); the rest only matter without one (an old server)
+        sim: simOf(data.throw, p.id, upTo, dice.length),
+        intensity: thrown?.intensity ?? 0.6, perfect: data.throw?.pid === p.id ? !!data.throw.perfect : !!thrown?.perfect, aim: thrown?.aim || null,
         seed: seedOf(`${game.code}:${game.roundId}:${p.id}:${count}`),
         skins: p.skins, outcome: upTo === p.rolls.length ? p.outcome : '',
         round: last && result ? result : { finished: false, ...(last ? this.tie3(game) : {}) },
@@ -96,6 +133,7 @@ export class ServerGame {
         id, name, connected: s.connectionStatus !== 'PENDING_TIMEOUT', winCounter: s.winCount || 0,
         finished: !!s.turnFinished, outcome: s.rollResult || '',
         rolls: Array.isArray(s.rolls) ? s.rolls.map((r) => r.map(toDie)) : [],
+        rest: decodeRest(s.rest),
         skins: look.skins || ['ivory', 'ivory'], mat: look.mat || 'classic',
       };
     });

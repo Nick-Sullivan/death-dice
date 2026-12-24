@@ -1,0 +1,64 @@
+name: Deploy to production
+
+# Every push to main that touches the backend, the websites or the infrastructure runs the
+# tests, then `mise run tf:apply production --yes`. The Flutter app ships separately
+# (flutter-release.yml). Stage is never deployed from here: that's `mise run tf:apply stage`.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'lambda/**'
+      - 'website/**'
+      - 'website2/**'
+      - 'terraform/**'
+      - '.mise/config.toml'
+      - '.github/workflows/deploy-production.yml'
+  workflow_dispatch:
+
+# One apply at a time, and never cancel one halfway through.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC -> the DeathDiceGithubDeploy role (production_permanent)
+
+env:
+  AWS_REGION: ap-southeast-2
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      # Everything in .mise/config.toml except Flutter and Java, which only the app needs.
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: python uv terraform rust zig ubi:cargo-lambda/cargo-lambda node
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+
+      - name: Python deps
+        run: mise run py:setup
+
+      - name: Test
+        run: |
+          mise run server:test
+          mise run server:lint
+          mise run py:test
+          mise run website2:test
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Apply
+        run: mise run tf:apply production --yes

@@ -87,6 +87,14 @@ resource "aws_cognito_user_pool" "users" {
   }
 }
 
+# Members can switch the Android app between production and stage (it reads cognito:groups from the
+# ID token). Add people in the Cognito console, so no emails live in the repo.
+resource "aws_cognito_user_group" "developers" {
+  name         = "developers"
+  user_pool_id = aws_cognito_user_pool.users.id
+  description  = "Can switch the app to stage"
+}
+
 resource "aws_cognito_user_pool_domain" "users" {
   domain       = lower(local.prefix)
   user_pool_id = aws_cognito_user_pool.users.id

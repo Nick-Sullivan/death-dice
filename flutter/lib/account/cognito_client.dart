@@ -123,6 +123,14 @@ class CognitoClient implements IdTokenSource {
     return cognitoUser.getUserAttributes();
   }
 
+  /// The logged-in user's Cognito groups (the ID token's `cognito:groups`).
+  Future<List<String>> groups() async {
+    final user = await userPool.getCurrentUser();
+    final session = await user?.getSession();
+    final groups = session?.getIdToken().payload['cognito:groups'];
+    return groups is List ? groups.map((g) => '$g').toList() : const [];
+  }
+
   /// The logged-in user's ID token, refreshed first if it has expired.
   @override
   Future<String> getIdToken(String username) async {

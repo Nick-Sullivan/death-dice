@@ -46,7 +46,7 @@ mise run flutter:install --local # the app on your phone or emulator (Windows ad
 ```
 
 - The app is website2 in a WebView, logged in: native login screens, then the page, which gets your ID token from the app so games count towards your stats. Website changes reach the app without an app release.
-- `flutter:install --local` loads `http://127.0.0.1:8080/deathdice/` and runs `adb reverse`, so the phone reaches the server over the adb link. Login and stats still use whichever environment `flutter/.env` came from (the last `tf:apply`). The local server trusts any login.
+- `flutter:install --local` loads `http://127.0.0.1:8080/deathdice/` and runs `adb reverse`, so the phone reaches the server over the adb link. Login and stats use the server chosen in the app (production unless you've switched). The local server trusts any login.
 - `PORT`, `DISCONNECT_TIMEOUT` and `LATENCY_MS` change the server; `ADB` and `ANDROID_SERIAL` (or `--device`) choose the adb and the device.
 - A debug build can't install over the Play build (different signing keys). The task stops and says so; uninstalling the Play app wipes its saved login.
 
@@ -71,13 +71,13 @@ mise run tf:apply stage               # server, websites, analytics
 
 - `tf:apply` builds the arm64 game Lambda first, then shows the plan and asks before applying.
 - The game, at `https://100percentofthetimehotspaghetti.com/deathdice-stage/`, and the original website both talk to stage.
-- The apply also writes `flutter/.env` for stage, so `mise run flutter:install` (no `--local`) puts a stage app on your phone: stage login, showing `/deathdice-stage/`.
+- No app build needed: the apply uploads stage's `js/app-config.json`, and any app build can switch to stage from the lobby's Server choice. Only accounts in the production pool's `developers` group see it (add people in the Cognito console). Stage has its own accounts, so the first switch shows stage's login screen; **Back to production** is always there.
 - Check it with `mise run browser:test` (Playwright against stage). Rigged nicknames work on stage only.
 - `mise run tf:destroy stage` removes the main stack when you're done; the `_permanent` stack stays.
 
 # Promoting to production
 
-Push to `main`. `.github/workflows/deploy-production.yml` runs the Rust, Python and website2 tests, then `mise run tf:apply production --yes`, for any change under `server/`, `lambda/`, `website/`, `website2/` or `terraform/`. Flutter changes ship to the Play internal track instead (`flutter-release.yml`); Play production is a manual "Run workflow".
+Push to `main`. `.github/workflows/deploy-production.yml` runs the Rust, Python and website2 tests, then `mise run tf:apply production --yes`, for any change under `server/`, `lambda/`, `website/`, `website2/` or `terraform/`. Flutter changes ship to the Play internal track instead (`flutter-release.yml`); Play production is a manual "Run workflow". That one build plays on production, or on stage for developers.
 
 - The workflow signs in to AWS with GitHub OIDC as the `DeathDiceGithubDeploy` role, which only `main` can assume. It's defined in `production_permanent`, so that stack is still applied by hand: `mise run tf:apply production --permanent`.
 - One-time setup: apply `production_permanent`, then set the repo variable `AWS_DEPLOY_ROLE_ARN` to its `github_deploy_role_arn` output.

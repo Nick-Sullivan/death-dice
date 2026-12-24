@@ -70,8 +70,8 @@ checks:
 The API Gateway stage of the stage websocket is also called `production`. The API name is what
 tells the environments apart (`DeathDiceStage` and `DeathDice`).
 
-`website/js/terraform.js` and `flutter/.env` hold whichever environment was applied last, so
-don't trust them for URLs. The probe script looks the URLs up instead.
+`website/js/terraform.js` holds whichever environment was applied last, so
+don't trust it for URLs. The probe script looks the URLs up instead.
 
 ## 4. Stats
 

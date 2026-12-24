@@ -1,5 +1,6 @@
-// In the app only: who you're logged in as, your lifetime stats, and logging out. The stats come from the
-// analytics API (/statistics), fetched by the app with your ID token.
+// In the app only: who you're logged in as, your lifetime stats, logging out, and for developers the
+// server the app points at. The stats come from the analytics API (/statistics), fetched by the app with
+// your ID token.
 
 import { $, esc } from './dom.js';
 import { modal } from './overlays.js';
@@ -41,14 +42,26 @@ export async function statsPanel(host) {
     : '<p>Your stats couldn\'t be loaded. Try again in a bit.</p>';
 }
 
+/** The Server choice for accounts that may switch (the app's `servers`), or '' for everyone else. */
+export function serverChoice(servers) {
+  if (!servers?.choices?.length) return '';
+  const buttons = servers.choices.map((s) =>
+    `<button data-server="${esc(s.name)}" aria-pressed="${s.name === servers.current}">${esc(s.label)}</button>`).join('');
+  return `<div class="server"><span>Server</span><div class="tabs">${buttons}</div></div>`;
+}
+
 /** The "logged in as" strip on the lobby card. */
 export async function showAccount(host) {
   const box = $('#acctBox');
   const account = await host.account();
   if (!account?.email) return;
   box.innerHTML = `<span>Logged in as <b>${esc(account.email)}</b></span>
-    <span><button class="btn alt" id="bStats">Stats</button> <button class="btn" id="bLogOut">Log out</button></span>`;
+    <span><button class="btn alt" id="bStats">Stats</button> <button class="btn" id="bLogOut">Log out</button></span>
+    ${serverChoice(account.servers)}`;
   box.hidden = false;
   $('#bStats').onclick = () => statsPanel(host);
   $('#bLogOut').onclick = () => host.logOut().catch(() => {});
+  for (const b of box.querySelectorAll('[data-server]')) {
+    b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') host.useServer(b.dataset.server).catch(() => {}); };
+  }
 }

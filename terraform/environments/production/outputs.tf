@@ -36,13 +36,8 @@ locals {
   EOT
 }
 
-resource "local_file" "flutter" {
-  content  = local.flutter_env
-  filename = "../../../flutter/.env"
-}
-
-# The app release workflow (.github/workflows/flutter-release.yml) builds flutter/.env from this,
-# so a production rebuild flows into the next app build. Read access: production_permanent.
+# Read by app builds before 2027 (.github/workflows/flutter-release.yml built flutter/.env from it).
+# Apps now read js/app-config.json from the site instead (main.tf), so this can go once nothing needs it.
 resource "aws_ssm_parameter" "flutter_env" {
   name  = "/DeathDice/Production/FlutterEnv"
   type  = "String"

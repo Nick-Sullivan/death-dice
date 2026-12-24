@@ -1,6 +1,7 @@
 // The Android app (flutter/) shows this page in a WebView, logged in. It adds a `DeathDiceApp` channel to the
 // page: through it the page asks the app for your account, a fresh Cognito ID token (sent with setNickname,
-// so the server attaches your account), your stats, the screen wake lock, and logging out. The app answers by
+// so the server attaches your account), your stats, the screen wake lock, logging out, and (developers only)
+// which server the app points at. The app answers by
 // calling window.ddApp.receive({ id, ok, data | error }). In a browser there's no channel and none of this
 // happens: you play anonymously, as before.
 
@@ -37,7 +38,8 @@ export class AppHost {
     else w.reject(new Error(m.error || 'The app could not do that'));
   }
 
-  /** Your account ({ email }), or null outside the app or if it won't say. */
+  /** Your account ({ email, servers? }), or null outside the app or if it won't say. servers, only for
+   *  accounts that may switch: { current, choices: [{ name, label }] }. Older apps never send it. */
   async account() {
     if (!this.inApp) return null;
     try { return (await this.ask('hello')) || null; } catch { return null; }
@@ -51,6 +53,8 @@ export class AppHost {
 
   stats() { return this.ask('stats'); }
   logOut() { return this.ask('logout'); }
+  /** Point the app at another server: it reloads there (that server's login, or its login screen). */
+  useServer(name) { return this.ask('server', name); }
   /** Keep the screen on (WebViews don't support navigator.wakeLock). */
   wake(on) { if (this.inApp) this.ask('wake', !!on).catch(() => {}); }
 }

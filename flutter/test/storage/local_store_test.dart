@@ -1,3 +1,4 @@
+import 'package:death_dice/config/server.dart';
 import 'package:death_dice/storage/exceptions.dart';
 import 'package:death_dice/storage/keys.dart';
 import 'package:death_dice/storage/local_store.dart';
@@ -40,4 +41,22 @@ void main() {
 
     expect(store.containsKey(passwordKey), isFalse);
   });
+
+  test(
+    'each server keeps its own login; production\'s keys are as before',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final production = LocalStore.forServer(prefs, Server.production);
+      final stage = LocalStore.forServer(prefs, Server.stage);
+
+      await production.write(usernameKey, 'nick@example.com');
+      await stage.write(usernameKey, 'tester@example.com');
+
+      expect(prefs.getString(usernameKey), 'nick@example.com');
+      expect(production.read(usernameKey), 'nick@example.com');
+      expect(stage.read(usernameKey), 'tester@example.com');
+      await stage.delete(usernameKey);
+      expect(production.containsKey(usernameKey), isTrue);
+    },
+  );
 }

@@ -5,6 +5,8 @@ import 'package:death_dice/app/theme.dart';
 import 'package:death_dice/account/forgot_password_screen.dart';
 import 'package:death_dice/game/game_page.dart';
 import 'package:death_dice/account/sign_up_screen.dart';
+import 'package:death_dice/app/server_host.dart';
+import 'package:death_dice/config/server.dart';
 import 'package:death_dice/storage/keys.dart';
 import 'package:death_dice/storage/local_store.dart';
 import 'package:flutter/material.dart';
@@ -89,8 +91,10 @@ class LogInScreen extends StatefulWidget {
 }
 
 class _LogInScreenState extends State<LogInScreen> {
-  late final CognitoClient cognito = ServicesScope.of(context).cognito;
-  late final LocalStore database = ServicesScope.of(context).store;
+  late final ServicesScope services = ServicesScope.of(context);
+  late final CognitoClient cognito = services.cognito;
+  late final LocalStore database = services.store;
+  late final Server server = services.config.server;
   late final TextEditingController emailController;
   late final TextEditingController passwordController;
   bool isLoading = false;
@@ -114,6 +118,7 @@ class _LogInScreenState extends State<LogInScreen> {
     return AccountForm(
       children: <Widget>[
         Padding(padding: const EdgeInsets.only(bottom: 20), child: buildLogo()),
+        if (server != Server.production) buildServer(),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
           child: buildEmail(),
@@ -130,11 +135,32 @@ class _LogInScreenState extends State<LogInScreen> {
         buildForgotPassword(),
         buildLogin(),
         buildSignUp(),
+        if (server != Server.production)
+          BackToProduction(
+            onPressed: isLoading
+                ? null
+                : () => services.switchServer(Server.production),
+          ),
       ],
     );
   }
 
   Widget buildLogo() => AccountHeading(loading: isLoading);
+
+  /// Off production, which server this login is for (its own accounts).
+  Widget buildServer() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        server.label,
+        style: const TextStyle(
+          fontFamily: Pixel.title,
+          fontSize: 12,
+          color: Pixel.gold,
+        ),
+      ),
+    );
+  }
 
   Widget buildEmail() {
     return TextField(

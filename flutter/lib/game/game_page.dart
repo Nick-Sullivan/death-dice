@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:death_dice/account/log_in_screen.dart';
+import 'package:death_dice/app/server_host.dart';
 import 'package:death_dice/app/services_scope.dart';
 import 'package:death_dice/app/theme.dart';
+import 'package:death_dice/config/server.dart';
 import 'package:death_dice/game/app_bridge.dart';
 import 'package:death_dice/storage/keys.dart';
 import 'package:flutter/foundation.dart';
@@ -134,6 +136,38 @@ class _GamePageState extends State<GamePage> implements AppHost {
   }
 
   @override
+  Future<Map<String, Object>?> servers() async {
+    final current = services.config.server;
+    // Only developers ever get off production, so anyone there may go back.
+    if (current == Server.production) {
+      try {
+        if (!(await services.cognito.groups()).contains('developers')) {
+          return null;
+        }
+      } on Object {
+        return null;
+      }
+    }
+    return {
+      'current': current.name,
+      'choices': [
+        for (final s in Server.values) {'name': s.name, 'label': s.label},
+      ],
+    };
+  }
+
+  @override
+  Future<void> useServer(String name) async {
+    final server = Server.values.byName(name);
+    if (server == services.config.server) return;
+    await WakelockPlus.disable();
+    // After the page has had its answer.
+    Timer(const Duration(milliseconds: 100), () {
+      if (mounted) services.switchServer(server);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
@@ -142,7 +176,15 @@ class _GamePageState extends State<GamePage> implements AppHost {
       },
       child: Scaffold(
         backgroundColor: Pixel.night,
-        body: SafeArea(child: failed ? _Offline(onRetry: _retry) : _webView()),
+        body: SafeArea(
+          child: failed
+              ? Unreachable(
+                  server: services.config.server,
+                  onRetry: _retry,
+                  onProduction: () => services.switchServer(Server.production),
+                )
+              : _webView(),
+        ),
       ),
     );
   }
@@ -158,30 +200,6 @@ class _GamePageState extends State<GamePage> implements AppHost {
       params: AndroidWebViewWidgetCreationParams(
         controller: android,
         displayWithHybridComposition: true,
-      ),
-    );
-  }
-}
-
-class _Offline extends StatelessWidget {
-  const _Offline({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return PixelScreen(
-      child: PixelCard(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const PixelTitle("Can't reach the table", size: 16),
-            const SizedBox(height: 16),
-            const Text('Check your connection.', textAlign: TextAlign.center),
-            const SizedBox(height: 20),
-            FilledButton(onPressed: onRetry, child: const Text('Try again')),
-          ],
-        ),
       ),
     );
   }

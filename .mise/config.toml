@@ -196,10 +196,6 @@ run = '''
 set -e
 ADB="${ADB:-/mnt/c/Users/nickd/AppData/Local/Android/Sdk/platform-tools/adb.exe}"
 port="${PORT:-8080}"
-if [ ! -f .env ]; then
-  echo "flutter/.env is missing: it's written by mise run tf:apply <stage|production>" >&2
-  exit 1
-fi
 serial="${usage_device:-$ANDROID_SERIAL}"
 if [ -z "$serial" ]; then
   serial=$("$ADB" devices | tr -d '\r' | awk 'NR>1 && $2=="device" {print $1; exit}')
@@ -209,11 +205,11 @@ if [ -z "$serial" ]; then
   exit 1
 fi
 if [ "$usage_local" = "true" ]; then
-  echo "game: http://127.0.0.1:$port/deathdice/ (local; login and stats still use flutter/.env's environment)"
+  echo "game: http://127.0.0.1:$port/deathdice/ (local; login and stats use the server chosen in the app, production by default)"
   flutter build apk --debug --dart-define=WEBSITE_URL=http://127.0.0.1:$port/deathdice/
   "$ADB" -s "$serial" reverse tcp:$port tcp:$port >/dev/null
 else
-  echo "game: $(grep -o 'WEBSITE_URL=.*' .env || echo "production (flutter/.env has no WEBSITE_URL)")"
+  echo "game: the server chosen in the app (production by default; developers can switch to stage in the lobby)"
   flutter build apk --debug
 fi
 out=$("$ADB" -s "$serial" install -r "$(wslpath -w build/app/outputs/flutter-apk/app-debug.apk)" 2>&1 | tr -d '\r') || true

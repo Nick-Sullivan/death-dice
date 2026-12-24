@@ -18,6 +18,14 @@ abstract interface class AppHost {
 
   /// Sign out and go back to the login screen.
   Future<void> logOut();
+
+  /// The servers this account may switch between and the current one
+  /// (`{current, choices: [{name, label}]}`), or null if it may not switch.
+  Future<Map<String, Object>?> servers();
+
+  /// Point the app at another server (by name): it reloads at that server's
+  /// saved login, or its login screen.
+  Future<void> useServer(String name);
 }
 
 /// The app's half of the page ↔ app channel.
@@ -59,7 +67,7 @@ class AppBridge {
   Future<Object?> _answer(Object? type, Object? data) async {
     switch (type) {
       case 'hello':
-        return {'email': await host.email()};
+        return {'email': await host.email(), 'servers': ?await host.servers()};
       case 'token':
         return {'idToken': await host.idToken()};
       case 'stats':
@@ -69,6 +77,10 @@ class AppBridge {
         return null;
       case 'logout':
         await host.logOut();
+        return null;
+      case 'server':
+        if (data is! String) throw ArgumentError('server needs a name');
+        await host.useServer(data);
         return null;
       default:
         throw UnsupportedError('unknown request $type');

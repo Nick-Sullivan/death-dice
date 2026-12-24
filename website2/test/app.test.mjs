@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AppHost, nicknameData } from '../js/app.js';
-import { statRows } from '../js/ui/account.js';
+import { serverChoice, statRows } from '../js/ui/account.js';
 
 /** A window with the app's channel; `answer(msg)` decides each reply (undefined: never answers). */
 function inApp(answer) {
@@ -76,4 +76,16 @@ test('stats rows: missing counts are 0, and the win rate is wins over rounds pla
   assert.equal(rows.Showers, 0);
   assert.equal(Object.fromEntries(statRows({})).Wins, '0 (-)');
   assert.equal(statRows(null), null);
+});
+
+test('developers get a Server choice that asks the app to switch; everyone else gets nothing', async () => {
+  assert.equal(serverChoice(undefined), '');
+  const html = serverChoice({ current: 'stage', choices: [{ name: 'production', label: 'Production' }, { name: 'stage', label: 'Stage' }] });
+  assert.match(html, /<span>Server<\/span>/);
+  assert.match(html, /data-server="production" aria-pressed="false">Production</);
+  assert.match(html, /data-server="stage" aria-pressed="true">Stage</);
+
+  const win = inApp((m) => (m.type === 'server' ? { ok: true } : null));
+  await new AppHost(win).useServer('stage');
+  assert.deepEqual(win.sent, [{ id: 1, type: 'server', data: 'stage' }]);
 });

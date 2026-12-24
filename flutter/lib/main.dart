@@ -1,26 +1,10 @@
-import 'package:death_dice/account/cognito_client.dart';
-import 'package:death_dice/account/token_storage.dart';
-import 'package:death_dice/analytics/analytics_client.dart';
-import 'package:death_dice/app/app.dart';
-import 'package:death_dice/app/services_scope.dart';
-import 'package:death_dice/config/app_config.dart';
-import 'package:death_dice/storage/local_store.dart';
+import 'package:death_dice/app/server_host.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final config = await AppConfig.load();
-  final store = await LocalStore.open();
-  final cognito = CognitoClient(config, TokenStorage(store.prefs));
-  final analytics = AnalyticsClient(config, cognito, http.Client());
-  runApp(
-    ServicesScope(
-      store: store,
-      cognito: cognito,
-      analytics: analytics,
-      config: config,
-      child: const MyApp(),
-    ),
-  );
+  final prefs = await SharedPreferences.getInstance();
+  runApp(ServerHost(prefs: prefs, client: http.Client()));
 }

@@ -53,7 +53,7 @@ resource "aws_s3_object" "generated_files" {
   bucket       = var.bucket_name
   key          = each.key
   content      = each.value
-  content_type = endswith(each.key, ".js") ? "text/javascript" : "text/plain"
+  content_type = endswith(each.key, ".js") ? "text/javascript" : endswith(each.key, ".json") ? "application/json" : "text/plain"
   etag         = md5(each.value)
   # Config changes whenever an environment is rebuilt, so browsers must revalidate it
   cache_control = "no-cache"

@@ -43,6 +43,14 @@ locals {
     const gatewayUrl = "${module.game.gateway_url}"
   EOT
 
+  # What the Android app needs to log in to this environment and fetch stats. One app build reads
+  # it from whichever site it's pointed at (flutter/lib/config/app_config.dart).
+  app_config = jsonencode({
+    analyticsUrl    = module.analytics.gateway_url
+    cognitoUserPool = local.permanent_output.cognito_user_pool_id
+    cognitoClientId = local.permanent_output.cognito_client_id
+  })
+
   tags = {
     Project = "Death Dice"
   }
@@ -88,7 +96,8 @@ module "hot_spaghetti_deathdice_page" {
   exclude_folders            = ["test"]
   exclude                    = ["package.json"]
   generated_files = {
-    "js/terraform.js" = local.website_config
+    "js/terraform.js"    = local.website_config
+    "js/app-config.json" = local.app_config
   }
 }
 

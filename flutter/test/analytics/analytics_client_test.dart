@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:death_dice/analytics/analytics_client.dart';
 import 'package:death_dice/config/app_config.dart';
+import 'package:death_dice/config/server.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 const config = AppConfig(
+  server: Server.production,
   websiteUrl: 'https://example.test/deathdice/',
   analyticsUrl: 'https://analytics.test/v1',
   cognitoUserPool: 'pool',

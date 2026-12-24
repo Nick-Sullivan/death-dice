@@ -21,9 +21,10 @@ concurrency:
   group: flutter-release
   cancel-in-progress: false
 
+# The build needs no AWS: the app reads each server's settings from its site at runtime
+# (js/app-config.json, see flutter/lib/config/app_config.dart).
 permissions:
   contents: read
-  id-token: write # GitHub OIDC -> AWS role that can read the app's production config
 
 env:
   FLUTTER_VERSION: 3.32.8
@@ -31,8 +32,6 @@ env:
   # the last hand-built release (versionCode 20). Run numbers are scoped to this
   # workflow FILE — renaming the file resets them, so don't.
   VERSION_CODE_BASE: 1000
-  AWS_REGION: ap-southeast-2
-  FLUTTER_ENV_PARAMETER: /DeathDice/Production/FlutterEnv
 
 defaults:
   run:
@@ -60,18 +59,6 @@ jobs:
         with:
           path: ~/.pub-cache
           key: pub-${{ hashFiles('flutter/pubspec.lock') }}
-
-      # The app's endpoints (websocket, analytics, Cognito) come from the production
-      # terraform via SSM, so a production rebuild flows into the next app build.
-      - uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ vars.AWS_FLUTTER_RELEASE_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Write .env from production config
-        run: |
-          aws ssm get-parameter --name "$FLUTTER_ENV_PARAMETER" \
-            --query Parameter.Value --output text > .env
-          grep -q '^WEBSOCKET_URL="wss://' .env
 
       # Don't ship a build that's unformatted, has analyzer issues or fails its
       # tests — especially on the manual production path. Same checks as

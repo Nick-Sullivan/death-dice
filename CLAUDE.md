@@ -13,8 +13,10 @@ Multiplayer drinking dice game. Rules are in README.md.
   - `crates/game-local` is an axum server with in-memory stores. It serves `website/` at `/`, `website2/` at `/deathdice/` (with the trailing slash), and the websocket at `/ws`, and does the disconnect timeout with a sleep. It needs no AWS.
   - The DynamoDB item shapes (`models.rs`) and the JSON text of messages and events (`wire_json.rs`) are fixed. History, analytics, the clients and the items already stored all depend on them. `tests/recorded.rs` checks them against the data in `game-core/tests/fixtures/`.
 - `lambda/history/` runs SQS → S3 history ETL. `lambda/analytics/` computes per-account stats with Athena and serves them through the `/statistics` API. That API needs a Cognito ID token in `Authorization` and returns the token's own account, whatever the body says. After an environment rebuild the stats cache is empty: refill it with `mise run analytics:backfill <env>`.
-- `flutter/` is the Android app: website2, logged in. It has native Cognito screens (log in, sign up, forgot password) in website2's style (`lib/app/theme.dart`), then shows the hosted website2 (`WEBSITE_URL` in `.env`) full screen in a WebView (`lib/game/game_page.dart`). It's built with Flutter 3.32.8 from mise.
-  - The page and the app talk over a JavaScript channel, `DeathDiceApp` (`website2/js/app.js` ↔ `lib/game/app_bridge.dart`): `hello` (email), `token` (a fresh ID token, which website2 sends with every `setNickname`), `stats` (`/statistics`, fetched by the app), `wake` and `logout`. In a browser there's no channel, so website2 plays anonymously.
+- `flutter/` is the Android app: website2, logged in. It has native Cognito screens (log in, sign up, forgot password) in website2's style (`lib/app/theme.dart`), then shows the hosted website2 full screen in a WebView (`lib/game/game_page.dart`). It's built with Flutter 3.32.8 from mise.
+  - One build plays on either server (`lib/config/server.dart`: each server's site URL). It reads the server's settings (analytics URL, Cognito pool and client) from that site's `js/app-config.json`, which terraform uploads, and keeps the last good copy. So rebuilding stage never needs an app build.
+  - Accounts in the production pool's `developers` group (`production_permanent`) get a Server choice in the lobby. Each server has its own Cognito pool, saved login and `LocalStore` keys (production's unprefixed, as before). A switch rebuilds the app's services (`lib/app/server_host.dart`).
+  - The page and the app talk over a JavaScript channel, `DeathDiceApp` (`website2/js/app.js` ↔ `lib/game/app_bridge.dart`): `hello` (email, plus `servers` for developers), `token` (a fresh ID token, which website2 sends with every `setNickname`), `stats` (`/statistics`, fetched by the app), `wake`, `logout` and `server` (switch). In a browser there's no channel, so website2 plays anonymously.
   - The WebView only navigates within the site's origin, because the page holds the ID token. Other links open in the browser.
   - Website changes reach the app without an app release. A change to the bridge needs both sides, and old app builds keep running, so keep it backward compatible.
 - `website/` is the original jQuery client, which terraform deploys to S3.
@@ -26,7 +28,7 @@ Multiplayer drinking dice game. Rules are in README.md.
 - `angus/` is the original phone-hosted (PeerJS) pixel-art game. It is git-ignored reference material, an input to website2's design: read it, don't edit or deploy it.
 - Both clients, `website/` and `website2/` (the app included, since it shows website2), speak the same websocket protocol. A protocol change has to be made in each. Additive fields are safe. For website2, `gameState` carries `rolls` (dice grouped by throw), `round.id`, each player's `rest` (base64 int16 poses, `game-physics/src/codec.rs`) and, after a roll, `throw` (frames, slots and hits). `rollDice` takes optional `{intensity, perfect, aim}`. The older clients ignore all of these.
 - `terraform/environments/{stage,production}` each have a `*_permanent` stack (history bucket and Cognito) that must be applied first. It writes `permanent_values.json`, and the main stack reads that file.
-  - The main stack generates `flutter/.env` and `website/js/terraform.js`. Don't hand-edit them.
+  - The main stack generates `website/js/terraform.js` and uploads website2's `js/terraform.js` and `js/app-config.json`. Don't hand-edit them.
   - State is kept in the S3 bucket `nicks-terraform-states`.
 
 ## Commands
@@ -43,7 +45,7 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments (`tf:apply` also takes `--yes`, which only the production deploy workflow uses). Both run `server:build` first.
 - `tf:destroy <stage|production>`: destroys the main stack only. It has no `--permanent` option, by design.
 - `flutter:get` / `flutter:run` / `flutter:test`. The app is Android-only now (webview_flutter has no Linux desktop).
-- `flutter:install [--local] [--device <serial>]`: builds a debug APK and installs it through Windows `adb.exe` (`ADB` env var). `--local` sets `--dart-define=WEBSITE_URL` (read in `app_config.dart`) to the local server's website2 and runs `adb reverse`. Debug builds allow plain http for that. It never uninstalls: a Play build in the way stops it with a message.
+- `flutter:install [--local] [--device <serial>]`: builds a debug APK and installs it through Windows `adb.exe` (`ADB` env var). `--local` sets `--dart-define=WEBSITE_URL` (read in `app_config.dart`) to the local server's website2 and runs `adb reverse`; login and stats still use the server chosen in the app. Debug builds allow plain http for that. It never uninstalls: a Play build in the way stops it with a message.
 - `.env` is loaded by mise and VS Code. It sets PYTHONPATH for the history and analytics code.
 
 ## Conventions
@@ -58,7 +60,7 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 
 ## Releases
 - Backend, websites and infrastructure: every push to `main` that touches `server/`, `lambda/`, `website/`, `website2/` or `terraform/` runs the tests and then `tf:apply production --yes` (`.github/workflows/deploy-production.yml`), as the `DeathDiceGithubDeploy` role from `production_permanent` (repo variable `AWS_DEPLOY_ROLE_ARN`). So a commit to `main` there is a production deploy. Stage is only ever deployed by hand.
-- Flutter app: every push to `main` that touches `flutter/` ships to the Play internal track (`.github/workflows/flutter-release.yml`). Versions are automatic, so never bump `pubspec.yaml`. CI runs `flutter test` first, so keep it green. Production is a manual "Run workflow". CI reads `flutter/.env` from the SSM parameter that the production terraform writes.
+- Flutter app: every push to `main` that touches `flutter/` ships to the Play internal track (`.github/workflows/flutter-release.yml`). Versions are automatic, so never bump `pubspec.yaml`. CI runs `flutter test` first, so keep it green. Production is a manual "Run workflow". The build needs no AWS. The SSM parameter `/DeathDice/Production/FlutterEnv` and the `GithubFlutterRelease` role are left over from builds that bundled a `.env`.
 - Never change the Android `applicationId` (`com.death_dice`). Play would treat it as a new app.
 
 ## Never without asking

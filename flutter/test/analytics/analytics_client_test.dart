@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 const config = AppConfig(
-  websocketUrl: 'wss://example.test/production',
+  websiteUrl: 'https://example.test/deathdice/',
   analyticsUrl: 'https://analytics.test/v1',
   cognitoUserPool: 'pool',
   cognitoClientId: 'client',
@@ -50,30 +50,15 @@ void main() {
     },
   );
 
-  test('parses the stats, with missing ones as 0', () async {
+  test('hands back the stats exactly as the API sent them', () async {
+    final body = {'dice_rolled': 3758, 'games_played': 46};
     final client = AnalyticsClient(
       config,
       FakeTokens(),
-      MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'dice_rolled': 3758,
-            'games_played': 46,
-            'outcome_winner': 120,
-            'outcome_sip_drink': 300,
-          }),
-          200,
-        ),
-      ),
+      MockClient((_) async => http.Response(jsonEncode(body), 200)),
     );
 
-    final stats = await client.getStatistics('nick', 'account-1');
-
-    expect(stats.diceRolled, 3758);
-    expect(stats.gamesPlayed, 46);
-    expect(stats.outcomeWinner, 120);
-    expect(stats.outcomeSipDrink, 300);
-    expect(stats.outcomePool, 0);
+    expect(await client.getStatistics('nick', 'account-1'), body);
   });
 
   test('throws when the API fails', () {

@@ -1,0 +1,54 @@
+// In the app only: who you're logged in as, your lifetime stats, and logging out. The stats come from the
+// analytics API (/statistics), fetched by the app with your ID token.
+
+import { $, esc } from './dom.js';
+import { modal } from './overlays.js';
+
+/** Rows of the stats panel: [label, value] from /statistics' snake_case counts (missing ones are 0). */
+export function statRows(s) {
+  if (!s) return null;
+  const n = (k) => Number(s[k]) || 0;
+  const rounds = n('rounds_played');
+  const pct = rounds ? `${(100 * n('outcome_winner') / rounds).toFixed(1)}%` : '-';
+  return [
+    ['Rolls', n('dice_rolled')],
+    ['Games', n('games_played')],
+    ['Rounds played', rounds],
+    ['Rounds watched', n('rounds_spectated')],
+    ['Wins', `${n('outcome_winner')} (${pct})`],
+    ['Losses', n('outcome_sip_drink')],
+    ['Ties', n('outcome_tie')],
+    ['Finished drinks', n('outcome_finish_drink')],
+    ['Dual wields', n('outcome_dual_wield')],
+    ['Showers', n('outcome_shower')],
+    ['Head on table', n('outcome_head_on_table')],
+    ['Wish purchases', n('outcome_wish_purchase')],
+    ['Pool jumps', n('outcome_pool')],
+    ['Cockring hands', n('outcome_cockring_hands')],
+  ];
+}
+
+export async function statsPanel(host) {
+  modal('<h2>Your stats</h2><p class="small" id="stLoading">Loading...</p><div id="stBody"></div>');
+  let rows = null;
+  try { rows = statRows(await host.stats()); } catch { /* shown below */ }
+  const body = $('#stBody');
+  if (!body) return;   // closed while loading
+  $('#stLoading').remove();
+  body.innerHTML = rows
+    ? `<table class="stats"><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v))}</td></tr>`).join('')}</tbody></table>
+       <p class="small">Every game you've played logged in. New rounds can take a day to show.</p>`
+    : '<p>Your stats couldn\'t be loaded. Try again in a bit.</p>';
+}
+
+/** The "logged in as" strip on the lobby card. */
+export async function showAccount(host) {
+  const box = $('#acctBox');
+  const account = await host.account();
+  if (!account?.email) return;
+  box.innerHTML = `<span>Logged in as <b>${esc(account.email)}</b></span>
+    <span><button class="btn alt" id="bStats">Stats</button> <button class="btn" id="bLogOut">Log out</button></span>`;
+  box.hidden = false;
+  $('#bStats').onclick = () => statsPanel(host);
+  $('#bLogOut').onclick = () => host.logOut().catch(() => {});
+}

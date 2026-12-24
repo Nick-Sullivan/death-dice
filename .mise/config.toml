@@ -180,24 +180,16 @@ dir = "flutter"
 run = "flutter test"
 
 [tasks."flutter:run"]
-quiet = true
-description = "Run the Flutter app (flutter run). --local points the game at mise run server:run"
+description = "Run the Flutter app on a connected Android device or emulator (flutter run)"
 dir = "flutter"
-usage = 'flag "--local" help="Talk to the local server (ws://localhost:$PORT/ws, PORT defaults to 8080)"'
-run = '''
-if [ "$usage_local" = "true" ]; then
-  flutter run --dart-define=WEBSOCKET_URL=ws://localhost:${PORT:-8080}/ws
-else
-  flutter run
-fi
-'''
+run = "flutter run"
 
 [tasks."flutter:install"]
 quiet = true
-description = "Build a debug APK and install it on the phone or emulator through Windows adb. --local: play against mise run server:run"
+description = "Build a debug APK and install it on the phone or emulator through Windows adb. --local: the game from mise run server:run"
 dir = "flutter"
 usage = '''
-flag "--local" help="Talk to the local server through adb reverse (PORT defaults to 8080)"
+flag "--local" help="Load the game from the local server through adb reverse (PORT defaults to 8080)"
 flag "--device <serial>" help="adb serial (default: ANDROID_SERIAL, else the first device adb lists)"
 '''
 run = '''
@@ -217,11 +209,11 @@ if [ -z "$serial" ]; then
   exit 1
 fi
 if [ "$usage_local" = "true" ]; then
-  echo "game server: ws://127.0.0.1:$port/ws (local; login and stats still use flutter/.env's environment)"
-  flutter build apk --debug --dart-define=WEBSOCKET_URL=ws://127.0.0.1:$port/ws
+  echo "game: http://127.0.0.1:$port/deathdice/ (local; login and stats still use flutter/.env's environment)"
+  flutter build apk --debug --dart-define=WEBSITE_URL=http://127.0.0.1:$port/deathdice/
   "$ADB" -s "$serial" reverse tcp:$port tcp:$port >/dev/null
 else
-  echo "game server: $(grep -o 'WEBSOCKET_URL=.*' .env)"
+  echo "game: $(grep -o 'WEBSITE_URL=.*' .env || echo "production (flutter/.env has no WEBSITE_URL)")"
   flutter build apk --debug
 fi
 out=$("$ADB" -s "$serial" install -r "$(wslpath -w build/app/outputs/flutter-apk/app-debug.apk)" 2>&1 | tr -d '\r') || true
@@ -234,6 +226,6 @@ case "$out" in
   *Success*) ;;
   *) exit 1 ;;
 esac
-"$ADB" -s "$serial" shell monkey -p com.death_dice -c android.intent.category.LAUNCHER 1 >/dev/null
+"$ADB" -s "$serial" shell monkey -p com.death_dice -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 echo "installed and started on $serial"
 '''

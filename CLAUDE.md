@@ -13,7 +13,10 @@ Multiplayer drinking dice game. Rules are in README.md.
   - `crates/game-local` is an axum server with in-memory stores. It serves `website/` at `/`, `website2/` at `/deathdice/` (with the trailing slash), and the websocket at `/ws`, and does the disconnect timeout with a sleep. It needs no AWS.
   - The DynamoDB item shapes (`models.rs`) and the JSON text of messages and events (`wire_json.rs`) are fixed. History, analytics, the clients and the items already stored all depend on them. `tests/recorded.rs` checks them against the data in `game-core/tests/fixtures/`.
 - `lambda/history/` runs SQS → S3 history ETL. `lambda/analytics/` computes per-account stats with Athena and serves them through the `/statistics` API. That API needs a Cognito ID token in `Authorization` and returns the token's own account, whatever the body says. After an environment rebuild the stats cache is empty: refill it with `mise run analytics:backfill <env>`.
-- `flutter/` is the mobile client: Cognito login, admin and quest screens. It's built with Flutter 3.32.8 from mise. Dart 3 treats pubspec's `sdk: <3.0.0` as `<4.0.0`.
+- `flutter/` is the Android app: website2, logged in. It has native Cognito screens (log in, sign up, forgot password) in website2's style (`lib/app/theme.dart`), then shows the hosted website2 (`WEBSITE_URL` in `.env`) full screen in a WebView (`lib/game/game_page.dart`). It's built with Flutter 3.32.8 from mise.
+  - The page and the app talk over a JavaScript channel, `DeathDiceApp` (`website2/js/app.js` ↔ `lib/game/app_bridge.dart`): `hello` (email), `token` (a fresh ID token, which website2 sends with every `setNickname`), `stats` (`/statistics`, fetched by the app), `wake` and `logout`. In a browser there's no channel, so website2 plays anonymously.
+  - The WebView only navigates within the site's origin, because the page holds the ID token. Other links open in the browser.
+  - Website changes reach the app without an app release. A change to the bridge needs both sides, and old app builds keep running, so keep it backward compatible.
 - `website/` is the original jQuery client, which terraform deploys to S3.
 - `website2/` is the pixel-art client, a plain ES-module site with no build step, built fresh on angus's look and 3D dice.
   - `js/net.js` holds the websocket. `js/game.js` turns each `gameState` into the events the table plays (`newRound`, `roll`, `state`, `roundEnd`); it has no DOM or network code, so `test/game.test.mjs` runs it in Node. `js/main.js` wires the page together, `js/ui/` holds the overlays, panels, labels, lobby and roll button, and `js/lib/` and `vendor/` are angus's rendering code, copied with only the import paths changed.
@@ -21,7 +24,7 @@ Multiplayer drinking dice game. Rules are in README.md.
   - `window.__dd` is the browser tests' hook.
   - Both environments upload it to `100percentofthetimehotspaghetti.com`: production at `/deathdice/`, stage at `/deathdice-stage/` (`module "hot_spaghetti_deathdice_page"`). `/dd/` there is a hand-made copy that nothing manages.
 - `angus/` is the original phone-hosted (PeerJS) pixel-art game. It is git-ignored reference material, an input to website2's design: read it, don't edit or deploy it.
-- All three clients speak the same websocket protocol. A protocol change has to be made in each. Additive fields are safe. For website2, `gameState` carries `rolls` (dice grouped by throw), `round.id`, each player's `rest` (base64 int16 poses, `game-physics/src/codec.rs`) and, after a roll, `throw` (frames, slots and hits). `rollDice` takes optional `{intensity, perfect, aim}`. The older clients ignore all of these.
+- Both clients, `website/` and `website2/` (the app included, since it shows website2), speak the same websocket protocol. A protocol change has to be made in each. Additive fields are safe. For website2, `gameState` carries `rolls` (dice grouped by throw), `round.id`, each player's `rest` (base64 int16 poses, `game-physics/src/codec.rs`) and, after a roll, `throw` (frames, slots and hits). `rollDice` takes optional `{intensity, perfect, aim}`. The older clients ignore all of these.
 - `terraform/environments/{stage,production}` each have a `*_permanent` stack (history bucket and Cognito) that must be applied first. It writes `permanent_values.json`, and the main stack reads that file.
   - The main stack generates `flutter/.env` and `website/js/terraform.js`. Don't hand-edit them.
   - State is kept in the S3 bucket `nicks-terraform-states`.
@@ -39,8 +42,8 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 - `py:lint` / `py:fmt`: ruff.
 - `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments (`tf:apply` also takes `--yes`, which only the production deploy workflow uses). Both run `server:build` first.
 - `tf:destroy <stage|production>`: destroys the main stack only. It has no `--permanent` option, by design.
-- `flutter:get` / `flutter:run [--local]` / `flutter:test`.
-- `flutter:install [--local] [--device <serial>]`: builds a debug APK and installs it through Windows `adb.exe` (`ADB` env var). `--local` sets `--dart-define=WEBSOCKET_URL` (read in `app_config.dart`) to the local server and runs `adb reverse`. It never uninstalls: a Play build in the way stops it with a message.
+- `flutter:get` / `flutter:run` / `flutter:test`. The app is Android-only now (webview_flutter has no Linux desktop).
+- `flutter:install [--local] [--device <serial>]`: builds a debug APK and installs it through Windows `adb.exe` (`ADB` env var). `--local` sets `--dart-define=WEBSITE_URL` (read in `app_config.dart`) to the local server's website2 and runs `adb reverse`. Debug builds allow plain http for that. It never uninstalls: a Play build in the way stops it with a message.
 - `.env` is loaded by mise and VS Code. It sets PYTHONPATH for the history and analytics code.
 
 ## Conventions

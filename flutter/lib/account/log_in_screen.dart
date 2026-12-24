@@ -1,8 +1,9 @@
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
 import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/app/services_scope.dart';
+import 'package:death_dice/app/theme.dart';
 import 'package:death_dice/account/forgot_password_screen.dart';
-import 'package:death_dice/home/home_screen.dart';
+import 'package:death_dice/game/game_page.dart';
 import 'package:death_dice/account/sign_up_screen.dart';
 import 'package:death_dice/storage/keys.dart';
 import 'package:death_dice/storage/local_store.dart';
@@ -27,7 +28,9 @@ class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
   }
 
   Future init() async {
-    var screen = await isLoggedIn() ? const HomeScreen() : const LogInScreen();
+    final Widget screen = await isLoggedIn()
+        ? const GamePage()
+        : const LogInScreen();
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
@@ -37,17 +40,7 @@ class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(body: buildLogo());
-  }
-
-  Widget buildLogo() {
-    return Center(
-      child: SizedBox(
-        width: 150,
-        height: 100,
-        child: CircularProgressIndicator(color: Theme.of(context).primaryColor),
-      ),
-    );
+    return const PixelScreen(child: AccountHeading(loading: true));
   }
 
   Future<bool> isLoggedIn() async {
@@ -98,7 +91,6 @@ class LogInScreen extends StatefulWidget {
 class _LogInScreenState extends State<LogInScreen> {
   late final CognitoClient cognito = ServicesScope.of(context).cognito;
   late final LocalStore database = ServicesScope.of(context).store;
-  final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   late final TextEditingController emailController;
   late final TextEditingController passwordController;
   bool isLoading = false;
@@ -119,50 +111,35 @@ class _LogInScreenState extends State<LogInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SingleChildScrollView(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(top: 60.0, bottom: 30.0),
-              child: buildLogo(),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15),
-              child: buildEmail(),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: 15.0,
-                right: 15.0,
-                top: 15,
-                bottom: 0,
-              ),
-              child: buildPassword(),
-            ),
-            buildForgotPassword(),
-            buildLogin(),
-            buildSignUp(),
-          ],
+    return AccountForm(
+      children: <Widget>[
+        Padding(padding: const EdgeInsets.only(bottom: 20), child: buildLogo()),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+          child: buildEmail(),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.only(
+            left: 15.0,
+            right: 15.0,
+            top: 15,
+            bottom: 0,
+          ),
+          child: buildPassword(),
+        ),
+        buildForgotPassword(),
+        buildLogin(),
+        buildSignUp(),
+      ],
     );
   }
 
-  Widget buildLogo() {
-    var image = isLoading
-        ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
-        : Image(image: canLogo);
-    return Center(child: SizedBox(width: 200, height: 150, child: image));
-  }
+  Widget buildLogo() => AccountHeading(loading: isLoading);
 
   Widget buildEmail() {
     return TextField(
       controller: emailController,
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        labelText: 'Email',
-      ),
+      decoration: const InputDecoration(labelText: 'Email'),
       enabled: !isLoading,
     );
   }
@@ -170,10 +147,7 @@ class _LogInScreenState extends State<LogInScreen> {
   Widget buildPassword() {
     return TextField(
       controller: passwordController,
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        labelText: 'Password',
-      ),
+      decoration: const InputDecoration(labelText: 'Password'),
       enabled: !isLoading,
       obscureText: true,
     );
@@ -191,43 +165,26 @@ class _LogInScreenState extends State<LogInScreen> {
                 ),
               );
             },
-      child: Text(
-        'Forgot Password',
-        style: TextStyle(
-          color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-          fontSize: 15,
-        ),
-      ),
+      child: Text('Forgot Password'),
     );
   }
 
   Widget buildLogin() {
-    return Container(
-      height: 50,
-      width: 250,
-      decoration: BoxDecoration(
-        color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: TextButton(
-        onPressed: isLoading
-            ? null
-            : () async {
-                setState(() => isLoading = true);
-                var success = await logIn();
-                setState(() => isLoading = false);
-                if (success && mounted) {
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (context) => const HomeScreen()),
-                  );
-                }
-              },
-        child: const Text(
-          'Log in',
-          style: TextStyle(color: Colors.white, fontSize: 25),
-        ),
-      ),
+    return FilledButton(
+      onPressed: isLoading
+          ? null
+          : () async {
+              setState(() => isLoading = true);
+              var success = await logIn();
+              setState(() => isLoading = false);
+              if (success && mounted) {
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (context) => const GamePage()),
+                );
+              }
+            },
+      child: const Text('Log in'),
     );
   }
 
@@ -241,13 +198,7 @@ class _LogInScreenState extends State<LogInScreen> {
                 MaterialPageRoute(builder: (context) => const SignUpScreen()),
               );
             },
-      child: Text(
-        'New User? Create Account',
-        style: TextStyle(
-          color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-          fontSize: 15,
-        ),
-      ),
+      child: Text('New User? Create Account'),
     );
   }
 

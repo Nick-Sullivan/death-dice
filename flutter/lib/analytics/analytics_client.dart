@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:death_dice/analytics/statistics.dart';
 import 'package:death_dice/config/app_config.dart';
 import 'package:http/http.dart' as http;
 
@@ -10,7 +9,8 @@ abstract interface class IdTokenSource {
   Future<String> getIdToken(String username);
 }
 
-/// The analytics API: each account's lifetime stats.
+/// The analytics API: each account's lifetime stats, as snake_case counts
+/// (website2's stats panel reads them; a missing count is 0).
 class AnalyticsClient {
   AnalyticsClient(AppConfig config, this.tokens, this.httpClient)
     : url = config.analyticsUrl;
@@ -19,7 +19,10 @@ class AnalyticsClient {
   final IdTokenSource tokens;
   final http.Client httpClient;
 
-  Future<Statistics> getStatistics(String username, String accountId) async {
+  Future<Map<String, dynamic>> getStatistics(
+    String username,
+    String accountId,
+  ) async {
     final token = await tokens.getIdToken(username);
 
     final response = await httpClient.post(
@@ -32,7 +35,7 @@ class AnalyticsClient {
     );
 
     if (response.statusCode == 200) {
-      return Statistics.fromJson(jsonDecode(response.body));
+      return jsonDecode(response.body) as Map<String, dynamic>;
     } else {
       throw Exception('uh oh');
     }

@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: lets `mise run flutter:install` with its local flag load the game from the local
+         server over plain http (http://127.0.0.1:8080/deathdice/). -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

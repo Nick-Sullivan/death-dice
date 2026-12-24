@@ -18,11 +18,13 @@ import { ServerGame, total } from './game.js';
 import { RESULTS, BIG, INSTANT, label, elevenLine } from './outcomes.js';
 import { profile, saveProfile } from './profile.js';
 import { $, esc, sleep } from './ui/dom.js';
-import { announce, announcing, toast, whenClosed, clearOverlays } from './ui/overlays.js';
+import { announce, announcing, toast, whenClosed, clearOverlays, closeLayer } from './ui/overlays.js';
 import { Labels } from './ui/labels.js';
 import { RollButton } from './ui/roll-button.js';
 import { Lobby } from './ui/lobby.js';
 import { invitePanel, rulesPanel, scoresPanel, menuPanel } from './ui/panels.js';
+import { app, nicknameData } from './app.js';
+import { showAccount } from './ui/account.js';
 
 // ---------- Sound, the table and the server ----------
 const NEW_ROUND_SOUNDS = [
@@ -295,7 +297,7 @@ async function play(code) {
   lobby.busy(true, code ? 'Joining...' : 'Setting up your table...');
   try {
     await net.connect();
-    await net.request('setNickname', { nickname: profile.name }).catch((e) => {
+    await net.request('setNickname', await nicknameData(app, profile.name)).catch((e) => {
       throw new Error(e.message === 'Invalid nickname' ? "That name won't work. Try another." : e.message);
     });
     const joining = code ? net.request('joinGame', { gameId: code }) : net.request('createGame', undefined, 'joinGame');
@@ -337,7 +339,7 @@ async function leaveGame(reason = '') {
   table.layout([], '');
   labels.clear(); clearOverlays();
   $('#bar').hidden = true; $('#controls').hidden = true;
-  wakeLock?.release?.().catch(() => {}); wakeLock = null;
+  wakeLock?.release?.().catch(() => {}); wakeLock = null; app.wake(false);
   lobby.show(reason);
   await going;
   leaving = false;
@@ -352,7 +354,7 @@ async function reconnect() {
   reconnecting = false;
   if (!ok || !playing) return;
   try {
-    await net.request('setNickname', { nickname: profile.name });
+    await net.request('setNickname', await nicknameData(app, profile.name));
     await net.request('joinGame', { gameId: view?.game.code || net.last?.code });
     toast('<b>Reconnected</b>');
   } catch { leaveGame('That game has ended.'); }
@@ -364,7 +366,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 let wakeLock = null;
-async function requestWake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ } }
+async function requestWake() {
+  if (app.inApp) { app.wake(true); return; }   // (the app's WebView has no navigator.wakeLock)
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
+}
 
 // ---------- The top bar ----------
 $('#codeBtn').onclick = () => { if (view) invitePanel(view.game.code); };
@@ -377,6 +382,13 @@ $('#bMenu').onclick = () => {
     onSound: () => { sound.on = !sound.on; profile.sound = sound.on; saveProfile(); },
     onLeave: () => leaveGame(),
   });
+};
+// In the app, Android's back button closes a panel, or opens the menu (where you can leave) mid-game; in the
+// lobby it lets the app close.
+app.onBack = () => {
+  if ($('#layer').innerHTML) { closeLayer(); return true; }
+  if (playing) { $('#bMenu').click(); return true; }
+  return false;
 };
 $('#bShake').onclick = async () => {
   const ok = await shake.enable();
@@ -393,6 +405,7 @@ document.fonts?.load('16px "Press Start 2P"').then(() => table.redrawNames()).ca
 if (!serverUrl()) lobby.show("Can't find the game server (js/terraform.js is missing).");
 else {
   lobby.show('', resumable());
+  showAccount(app);
   // this tab was already in a game (a reload): straight back in
   if (net.sessionId) net.connect().catch(() => {});
 }

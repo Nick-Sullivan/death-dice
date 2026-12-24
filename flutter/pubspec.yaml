@@ -33,9 +33,11 @@ dependencies:
   http: ^1.7.0
   amazon_cognito_identity_dart_2: ^4.0.1
   shared_preferences: ^2.5.3
-  web_socket_channel: ^3.0.3
-  stream_channel: ^2.1.4
   flutter_dotenv: ^6.0.2
+  webview_flutter: ^4.13.1
+  webview_flutter_android: ^4.10.1
+  wakelock_plus: ^1.4.0
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
@@ -76,6 +78,15 @@ flutter:
     - assets/images/
     - .env
 
+  # website2's fonts (SIL Open Font License, licences alongside), so the login screens match the game
+  fonts:
+    - family: PixelifySans
+      fonts:
+        - asset: assets/fonts/PixelifySans.ttf
+    - family: PressStart2P
+      fonts:
+        - asset: assets/fonts/PressStart2P-Regular.ttf
+
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware
 
@@ -101,10 +112,3 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
-  fonts:
-    - family: Vox Populi
-      fonts:
-        - asset: assets/fonts/Vox-Populi-W00-Regular.ttf
-    - family: Stanford Breath
-      fonts:
-        - asset: assets/fonts/Stanford-Breath.ttf

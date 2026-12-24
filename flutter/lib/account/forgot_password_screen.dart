@@ -1,5 +1,6 @@
 import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/app/services_scope.dart';
+import 'package:death_dice/app/theme.dart';
 import 'package:death_dice/account/log_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
@@ -14,7 +15,6 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final emailController = TextEditingController();
   late final CognitoClient cognito = ServicesScope.of(context).cognito;
-  final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   bool isLoading = false;
 
   @override
@@ -25,45 +25,30 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SingleChildScrollView(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(top: 60.0, bottom: 30.0),
-              child: buildLogo(),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: 15,
-                right: 15,
-                top: 0,
-                bottom: 30,
-              ),
-              child: buildEmail(),
-            ),
-            buildRequestPasswordChange(),
-            buildGoBack(),
-          ],
+    return AccountForm(
+      children: <Widget>[
+        Padding(padding: const EdgeInsets.only(bottom: 20), child: buildLogo()),
+        Padding(
+          padding: const EdgeInsets.only(
+            left: 15,
+            right: 15,
+            top: 0,
+            bottom: 30,
+          ),
+          child: buildEmail(),
         ),
-      ),
+        buildRequestPasswordChange(),
+        buildGoBack(),
+      ],
     );
   }
 
-  Widget buildLogo() {
-    var image = isLoading
-        ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
-        : Image(image: canLogo);
-    return Center(child: SizedBox(width: 200, height: 150, child: image));
-  }
+  Widget buildLogo() => AccountHeading(loading: isLoading);
 
   Widget buildEmail() {
     return TextField(
       controller: emailController,
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        labelText: 'Email',
-      ),
+      decoration: const InputDecoration(labelText: 'Email'),
       enabled: !isLoading,
       onSubmitted: (_) => requestPasswordChange(),
       textInputAction: TextInputAction.done,
@@ -71,36 +56,25 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Widget buildRequestPasswordChange() {
-    return Container(
-      height: 50,
-      width: 250,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-      ),
-      child: TextButton(
-        onPressed: isLoading
-            ? null
-            : () async {
-                setState(() => isLoading = true);
-                var success = await requestPasswordChange();
-                setState(() => isLoading = false);
-                if (success && mounted) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ResetPasswordConfirmationScreen(
-                        email: emailController.text,
-                      ),
+    return FilledButton(
+      onPressed: isLoading
+          ? null
+          : () async {
+              setState(() => isLoading = true);
+              var success = await requestPasswordChange();
+              setState(() => isLoading = false);
+              if (success && mounted) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ResetPasswordConfirmationScreen(
+                      email: emailController.text,
                     ),
-                  );
-                }
-              },
-        child: const Text(
-          'Change password',
-          style: TextStyle(color: Colors.white, fontSize: 25),
-        ),
-      ),
+                  ),
+                );
+              }
+            },
+      child: const Text('Change password'),
     );
   }
 
@@ -111,13 +85,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           : () {
               Navigator.pop(context);
             },
-      child: Text(
-        'Go back',
-        style: TextStyle(
-          color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-          fontSize: 15,
-        ),
-      ),
+      child: Text('Go back'),
     );
   }
 
@@ -150,7 +118,6 @@ class _ResetPasswordConfirmationScreenState
   late final CognitoClient cognito = ServicesScope.of(context).cognito;
   final codeController = TextEditingController();
   final passwordController = TextEditingController();
-  final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   bool isLoading = false;
 
   @override
@@ -162,49 +129,34 @@ class _ResetPasswordConfirmationScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SingleChildScrollView(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(top: 60.0, bottom: 30.0),
-              child: buildLogo(),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: 15.0,
-                right: 15.0,
-                top: 15,
-                bottom: 15,
-              ),
-              child: buildPassword(),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(left: 15, right: 15, bottom: 15),
-              child: buildCodeInput(),
-            ),
-            buildConfirmButton(),
-            buildResendCode(),
-          ],
+    return AccountForm(
+      children: <Widget>[
+        Padding(padding: const EdgeInsets.only(bottom: 20), child: buildLogo()),
+        Padding(
+          padding: const EdgeInsets.only(
+            left: 15.0,
+            right: 15.0,
+            top: 15,
+            bottom: 15,
+          ),
+          child: buildPassword(),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.only(left: 15, right: 15, bottom: 15),
+          child: buildCodeInput(),
+        ),
+        buildConfirmButton(),
+        buildResendCode(),
+      ],
     );
   }
 
-  Widget buildLogo() {
-    var image = isLoading
-        ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
-        : Image(image: canLogo);
-    return Center(child: SizedBox(width: 200, height: 150, child: image));
-  }
+  Widget buildLogo() => AccountHeading(loading: isLoading);
 
   Widget buildPassword() {
     return TextField(
       controller: passwordController,
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        labelText: 'New Password',
-      ),
+      decoration: const InputDecoration(labelText: 'New Password'),
       enabled: !isLoading,
       obscureText: true,
     );
@@ -213,62 +165,42 @@ class _ResetPasswordConfirmationScreenState
   Widget buildCodeInput() {
     return TextField(
       controller: codeController,
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        labelText: 'Verification code',
-      ),
+      decoration: const InputDecoration(labelText: 'Verification code'),
       enabled: !isLoading,
       keyboardType: TextInputType.number,
     );
   }
 
   Widget buildConfirmButton() {
-    return Container(
-      height: 50,
-      width: 250,
-      decoration: BoxDecoration(
-        color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: TextButton(
-        onPressed: isLoading
-            ? null
-            : () async {
-                setState(() => isLoading = true);
-                var success = await confirm();
-                setState(() => isLoading = false);
+    return FilledButton(
+      onPressed: isLoading
+          ? null
+          : () async {
+              setState(() => isLoading = true);
+              var success = await confirm();
+              setState(() => isLoading = false);
 
-                if (success && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("Password has been reset")),
-                  );
-                  Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          LogInScreen(initialEmail: widget.email),
-                    ),
-                    (Route<dynamic> route) => false,
-                  );
-                }
-              },
-        child: const Text(
-          'Set password',
-          style: TextStyle(color: Colors.white, fontSize: 25),
-        ),
-      ),
+              if (success && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Password has been reset")),
+                );
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        LogInScreen(initialEmail: widget.email),
+                  ),
+                  (Route<dynamic> route) => false,
+                );
+              }
+            },
+      child: const Text('Set password'),
     );
   }
 
   Widget buildResendCode() {
     return TextButton(
       onPressed: isLoading ? null : resendCode,
-      child: Text(
-        'No confirmation code? Send it again',
-        style: TextStyle(
-          color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-          fontSize: 15,
-        ),
-      ),
+      child: Text('No confirmation code? Send it again'),
     );
   }
 

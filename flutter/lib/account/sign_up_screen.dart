@@ -1,5 +1,6 @@
 import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/app/services_scope.dart';
+import 'package:death_dice/app/theme.dart';
 import 'package:death_dice/account/log_in_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:amazon_cognito_identity_dart_2/cognito.dart';
@@ -15,7 +16,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   late final CognitoClient cognito = ServicesScope.of(context).cognito;
-  final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   bool isLoading = false;
 
   @override
@@ -27,49 +27,34 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SingleChildScrollView(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(top: 60.0, bottom: 30.0),
-              child: buildLogo(),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15),
-              child: buildEmail(),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: 15.0,
-                right: 15.0,
-                top: 15,
-                bottom: 15,
-              ),
-              child: buildPassword(),
-            ),
-            buildSignUpButton(),
-            buildGoBack(),
-          ],
+    return AccountForm(
+      children: <Widget>[
+        Padding(padding: const EdgeInsets.only(bottom: 20), child: buildLogo()),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+          child: buildEmail(),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.only(
+            left: 15.0,
+            right: 15.0,
+            top: 15,
+            bottom: 15,
+          ),
+          child: buildPassword(),
+        ),
+        buildSignUpButton(),
+        buildGoBack(),
+      ],
     );
   }
 
-  Widget buildLogo() {
-    var image = isLoading
-        ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
-        : Image(image: canLogo);
-    return Center(child: SizedBox(width: 200, height: 150, child: image));
-  }
+  Widget buildLogo() => AccountHeading(loading: isLoading);
 
   Widget buildEmail() {
     return TextField(
       controller: emailController,
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        labelText: 'Email',
-      ),
+      decoration: const InputDecoration(labelText: 'Email'),
       enabled: !isLoading,
     );
   }
@@ -77,46 +62,32 @@ class _SignUpScreenState extends State<SignUpScreen> {
   Widget buildPassword() {
     return TextField(
       controller: passwordController,
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        labelText: 'Password',
-      ),
+      decoration: const InputDecoration(labelText: 'Password'),
       enabled: !isLoading,
       obscureText: true,
     );
   }
 
   Widget buildSignUpButton() {
-    return Container(
-      height: 50,
-      width: 250,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-      ),
-      child: TextButton(
-        onPressed: isLoading
-            ? null
-            : () async {
-                setState(() => isLoading = true);
-                var success = await signUp();
-                setState(() => isLoading = false);
+    return FilledButton(
+      onPressed: isLoading
+          ? null
+          : () async {
+              setState(() => isLoading = true);
+              var success = await signUp();
+              setState(() => isLoading = false);
 
-                if (success && mounted) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          SignUpConfirmationScreen(email: emailController.text),
-                    ),
-                  );
-                }
-              },
-        child: const Text(
-          'Sign up',
-          style: TextStyle(color: Colors.white, fontSize: 25),
-        ),
-      ),
+              if (success && mounted) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        SignUpConfirmationScreen(email: emailController.text),
+                  ),
+                );
+              }
+            },
+      child: const Text('Sign up'),
     );
   }
 
@@ -127,13 +98,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           : () {
               Navigator.pop(context);
             },
-      child: Text(
-        'Already have an account? Sign in',
-        style: TextStyle(
-          color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-          fontSize: 15,
-        ),
-      ),
+      child: Text('Already have an account? Sign in'),
     );
   }
 
@@ -164,7 +129,6 @@ class SignUpConfirmationScreen extends StatefulWidget {
 class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
   late final CognitoClient cognito = ServicesScope.of(context).cognito;
   final codeController = TextEditingController();
-  final AssetImage canLogo = const AssetImage("assets/images/can-logo.png");
   bool isLoading = false;
 
   @override
@@ -175,90 +139,58 @@ class _SignUpConfirmationScreenState extends State<SignUpConfirmationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SingleChildScrollView(
-        child: Column(
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(top: 60.0, bottom: 30.0),
-              child: buildLogo(),
-            ),
-            Padding(padding: const EdgeInsets.all(30), child: buildCodeInput()),
-            buildConfirmButton(),
-            buildResendCode(),
-          ],
-        ),
-      ),
+    return AccountForm(
+      children: <Widget>[
+        Padding(padding: const EdgeInsets.only(bottom: 20), child: buildLogo()),
+        Padding(padding: const EdgeInsets.all(30), child: buildCodeInput()),
+        buildConfirmButton(),
+        buildResendCode(),
+      ],
     );
   }
 
-  Widget buildLogo() {
-    var image = isLoading
-        ? CircularProgressIndicator(color: Theme.of(context).primaryColor)
-        : Image(image: canLogo);
-    return Center(child: SizedBox(width: 200, height: 150, child: image));
-  }
+  Widget buildLogo() => AccountHeading(loading: isLoading);
 
   Widget buildCodeInput() {
     return TextField(
       controller: codeController,
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        labelText: 'Verification code',
-      ),
+      decoration: const InputDecoration(labelText: 'Verification code'),
       enabled: !isLoading,
       keyboardType: TextInputType.number,
     );
   }
 
   Widget buildConfirmButton() {
-    return Container(
-      height: 50,
-      width: 250,
-      decoration: BoxDecoration(
-        color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: TextButton(
-        onPressed: isLoading
-            ? null
-            : () async {
-                setState(() => isLoading = true);
-                var success = await confirm();
-                setState(() => isLoading = false);
+    return FilledButton(
+      onPressed: isLoading
+          ? null
+          : () async {
+              setState(() => isLoading = true);
+              var success = await confirm();
+              setState(() => isLoading = false);
 
-                if (success && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("Account created")),
-                  );
+              if (success && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Account created")),
+                );
 
-                  Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(
-                      builder: (context) =>
-                          LogInScreen(initialEmail: widget.email),
-                    ),
-                    (Route<dynamic> route) => false,
-                  );
-                }
-              },
-        child: const Text(
-          'Confirm',
-          style: TextStyle(color: Colors.white, fontSize: 25),
-        ),
-      ),
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        LogInScreen(initialEmail: widget.email),
+                  ),
+                  (Route<dynamic> route) => false,
+                );
+              }
+            },
+      child: const Text('Confirm'),
     );
   }
 
   Widget buildResendCode() {
     return TextButton(
       onPressed: isLoading ? null : resendCode,
-      child: Text(
-        'No confirmation code? Send it again',
-        style: TextStyle(
-          color: isLoading ? Colors.grey : Theme.of(context).primaryColor,
-          fontSize: 15,
-        ),
-      ),
+      child: Text('No confirmation code? Send it again'),
     );
   }
 

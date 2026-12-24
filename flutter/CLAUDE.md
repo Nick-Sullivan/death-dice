@@ -1,20 +1,22 @@
 # death_dice (Flutter app)
 
-The Android client for Death Dice. It speaks the same websocket protocol as `website/`, so a
-protocol change has to be made in the backend, the website and here.
+The Android app for Death Dice: website2, logged in. After the Cognito screens it shows the hosted
+website2 (`WEBSITE_URL`) in a WebView, so the game itself lives in `website2/`, not here. The app
+hands the page an ID token, stats, the wake lock and logging out over the `DeathDiceApp`
+JavaScript channel (`game/app_bridge.dart` here, `website2/js/app.js` there). A change to that
+bridge needs both sides, and old app builds stay installed, so keep it backward compatible.
 
 ## Layout
 Organised by feature, like the other apps:
 - `main.dart`: async setup. Loads `AppConfig`, opens `LocalStore`, builds the clients and runs the app inside `ServicesScope`.
-- `app/`: `ServicesScope` (the app-wide services; screens read them with `ServicesScope.of(context)`, never a global) and `MyApp` (MaterialApp and theme).
+- `app/`: `ServicesScope` (the app-wide services; screens read them with `ServicesScope.of(context)`, never a global), `MyApp`, and `theme.dart` (website2's colours and fonts, and the `AccountForm` card the account screens use).
 - `config/`: `AppConfig`, read once from `.env`.
 - `storage/`: `LocalStore` (shared_preferences) and its keys.
-- `account/`: `CognitoClient`, `Account`, and the log-in, sign-up, forgot-password and account screens.
-- `analytics/`: `AnalyticsClient` (injected `http.Client`) and `Statistics`.
-- `game/`: `GameConnection` (injected channel), the game state model, and the game and rule screens.
-- `home/`: `HomeScreen`.
+- `account/`: `CognitoClient`, `Account`, and the log-in, sign-up and forgot-password screens.
+- `analytics/`: `AnalyticsClient` (injected `http.Client`), which returns `/statistics` as-is for website2's stats panel.
+- `game/`: `GamePage` (the WebView) and `AppBridge` (the page's requests, testable without a WebView).
 
-Tests mirror this under `test/`, using fakes: `MockClient` for analytics, and a `StreamChannelController` server for `GameConnection`.
+Tests mirror this under `test/`, using fakes: `MockClient` for analytics, and a fake `AppHost` for the bridge.
 
 ## UI design
 Design a control before writing it. Words, placement and appearance are the

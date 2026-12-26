@@ -108,5 +108,5 @@ menu → leave → log out. For server-switching changes, in the Play build as a
 ## Release builds
 
 Pushing to `main` (with changes under `flutter/`) ships to the Play internal track via
-the `app` job of `.github/workflows/deploy-production.yml`. Install it from the internal testing
+the `play` job of `.github/workflows/deploy-production.yml`. Install it from the internal testing
 link; it sits next to the dev app.

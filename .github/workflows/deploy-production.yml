@@ -3,9 +3,10 @@ name: Deploy to production
 # Every push to main deploys what it touched, in one run:
 #   backend: the backend, websites or infrastructure changed -> tests, then
 #            `mise run tf:apply production --yes`
-#   app:     the Flutter app changed -> tests, then a signed build to the Play internal track.
-#            It waits for the backend, so the site it reads its settings from
-#            (js/app-config.json) is deployed first, and it doesn't ship if the backend failed.
+#   app:     the Flutter app changed -> tests, then a signed build, alongside the backend.
+#   play:    uploads that build to the Play internal track. It waits for the backend, so the site
+#            the app reads its settings from (js/app-config.json) is deployed first, and it
+#            doesn't ship if the backend failed.
 # Run it by hand (Actions -> this workflow -> Run workflow) to redo either part. Play production is
 # never deployed from here: promote the tested internal build in the Play Console. Stage isn't
 # either: that's `mise run tf:apply stage`. Every step is a mise task, as it is locally.
@@ -121,12 +122,9 @@ jobs:
         run: mise run tf:apply production --yes
 
   app:
-    name: App (Play internal)
-    needs: [changes, backend]
-    # After the backend, or without it when the backend had nothing to do.
-    if: >-
-      always() && needs.changes.outputs.app == 'true'
-      && (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+    name: App build
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # The build needs no AWS: the app reads each server's settings from its site at runtime
@@ -188,6 +186,21 @@ jobs:
         with:
           name: app-release-bundle
           path: flutter/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+  play:
+    name: App to Play internal
+    needs: [app, backend]
+    # After the backend, or without it when the backend had nothing to do.
+    if: >-
+      !cancelled() && needs.app.result == 'success'
+      && (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-release-bundle
 
       # Internal only. Production is a promotion in the Play Console, of this same bundle.
       - name: Upload to Google Play
@@ -195,6 +208,6 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.death_dice
-          releaseFiles: flutter/build/app/outputs/bundle/release/app-release.aab
+          releaseFiles: app-release.aab
           tracks: internal
           status: completed

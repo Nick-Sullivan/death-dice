@@ -25,7 +25,8 @@ uuid = { version = "1", features = ["v4"] }
 
 [profile.release]
 opt-level = 3
-lto = true
+# Fat LTO makes the Lambda build over twice as slow, and the dice physics no faster.
+lto = "thin"
 codegen-units = 1
 strip = true
 

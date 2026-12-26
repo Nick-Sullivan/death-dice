@@ -52,7 +52,7 @@ copy, delete it — don't reword it into another explanation.
 
 ## Releases
 - Every push to `main` that touches `flutter/` deploys to the Play internal track
-  (the `app` job of `.github/workflows/deploy-production.yml`), and CI runs `flutter test` first — keep
+  (the `app` and `play` jobs of `.github/workflows/deploy-production.yml`), and CI runs `flutter test` first — keep
   tests green on `main`. Versions are automatic; never bump `pubspec.yaml`.
 - Never change the Android `applicationId` (`com.death_dice`). Debug builds add `.dev`
   ("Death Dice (dev)") and only play on stage (`Server.forBuild`).

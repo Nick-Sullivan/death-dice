@@ -87,7 +87,6 @@ abstract final class Pixel {
           ),
         ),
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: gold),
       snackBarTheme: const SnackBarThemeData(
         backgroundColor: card,
         contentTextStyle: TextStyle(
@@ -212,7 +211,8 @@ class AccountForm extends StatelessWidget {
   }
 }
 
-/// The card's heading: the game's name, or a spinner while it's busy.
+/// The card's heading: the game's name, or the icon with its dice rolling while
+/// it's busy (drawn by tool/icon.mjs).
 class AccountHeading extends StatelessWidget {
   const AccountHeading({super.key, required this.loading});
 
@@ -224,7 +224,12 @@ class AccountHeading extends StatelessWidget {
       height: 110,
       child: Center(
         child: loading
-            ? const CircularProgressIndicator()
+            ? Image.asset(
+                'assets/images/loading.gif',
+                height: 110,
+                filterQuality: FilterQuality.medium,
+                semanticLabel: 'Loading',
+              )
             : const PixelTitle('Death\nDice', size: 30),
       ),
     );

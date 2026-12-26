@@ -16,13 +16,14 @@ import { serverUrl } from './config.js';
 import { ServerNet } from './net.js';
 import { ServerGame, total } from './game.js';
 import { RESULTS, BIG, INSTANT, label, elevenLine } from './outcomes.js';
-import { profile, saveProfile } from './profile.js';
+import { profile, saveProfile, myLook } from './profile.js';
 import { $, esc, sleep } from './ui/dom.js';
 import { announce, announcing, toast, whenClosed, clearOverlays, closeLayer } from './ui/overlays.js';
 import { Labels } from './ui/labels.js';
 import { RollButton } from './ui/roll-button.js';
 import { Lobby } from './ui/lobby.js';
 import { invitePanel, rulesPanel, scoresPanel, menuPanel } from './ui/panels.js';
+import { lookPanel } from './ui/look.js';
 import { app, nicknameData } from './app.js';
 import { showAccount } from './ui/account.js';
 
@@ -58,7 +59,7 @@ const myPlayer = () => view?.game.players.find((p) => p.id === me());
 const shown = (p) => (p && view?.game.mrEleven === p.id ? 'Mr Eleven' : p?.name || '');
 const serverGame = new ServerGame({
   selfId: me, selfName: () => profile.name, label,
-  look: (id) => (id === me() ? { skins: profile.skins, mat: profile.mat } : {}),
+  look: (id) => (id === me() ? myLook() : {}),
 });
 
 // ---------- Events from the server ----------
@@ -313,7 +314,7 @@ async function play(code) {
   lobby.busy(true, code ? 'Joining...' : 'Setting up your table...');
   try {
     await net.connect();
-    await net.request('setNickname', await nicknameData(app, profile.name)).catch((e) => {
+    await net.request('setNickname', await nicknameData(app, profile.name, myLook())).catch((e) => {
       throw new Error(e.message === 'Invalid nickname' ? "That name won't work. Try another." : e.message);
     });
     const joining = code ? net.request('joinGame', { gameId: code }) : net.request('createGame', undefined, 'joinGame');
@@ -329,6 +330,7 @@ async function resume() {
     const t0 = Date.now();
     while (!playing && Date.now() - t0 < 4000) await sleep(100);
     if (!playing) throw new Error('That game has finished.');
+    net.send('setLook', myLook());   // (it may have been changed in the lobby)
   } catch (e) { net.sessionId = ''; lobby.show(e.message); }
 }
 
@@ -370,8 +372,9 @@ async function reconnect() {
   reconnecting = false;
   if (!ok || !playing) return;
   try {
-    await net.request('setNickname', await nicknameData(app, profile.name));
+    await net.request('setNickname', await nicknameData(app, profile.name, myLook()));
     await net.request('joinGame', { gameId: view?.game.code || net.last?.code });
+    net.send('setLook', myLook());   // (picked while the connection was down)
     toast('<b>Reconnected</b>');
   } catch { leaveGame('That game has ended.'); }
 }
@@ -387,6 +390,18 @@ async function requestWake() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
 }
 
+// ---------- Your dice and mat ----------
+let lookTimer = 0;
+function pickLook() {
+  lookPanel(() => {
+    saveProfile();
+    // One message once you stop tapping: two sent close together could be handled in the wrong order
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(() => { if (playing) net.send('setLook', myLook()); }, 400);
+  });
+}
+$('#bLook').onclick = pickLook;
+
 // ---------- The top bar ----------
 $('#codeBtn').onclick = () => { if (view) invitePanel(view.game.code); };
 $('#bRules').onclick = rulesPanel;
@@ -396,6 +411,7 @@ $('#bMenu').onclick = () => {
   menuPanel({
     game: view.game, me: me(), soundOn: sound.on,
     onSound: () => { sound.on = !sound.on; profile.sound = sound.on; saveProfile(); },
+    onLook: pickLook,
     onLeave: () => leaveGame(),
   });
 };

@@ -25,6 +25,8 @@ locals {
     "rollDice",
     "startSpectating",
     "stopSpectating",
+    "imBack",
+    "setLook",
   ]
 }
 

@@ -133,7 +133,7 @@ jobs:
     # (js/app-config.json, see flutter/lib/config/app_config.dart).
     env:
       MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
-      MISE_DISABLE_TOOLS: rust,zig
+      MISE_DISABLE_TOOLS: rust,zig,terraform,node,github:cargo-lambda/cargo-lambda
       # versionCode = base + this workflow's run number, so it only goes up. Run numbers belong
       # to this workflow FILE: renaming it resets them, so don't. 2000 clears the last build of
       # the old flutter-release.yml (1000 + run 14).
@@ -141,10 +141,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # Flutter and Java come from .mise/config.toml, as they do locally.
+      # Flutter and Java come from .mise/config.toml, as they do locally. This job needs its own cache:
+      # the action's key ignores MISE_DISABLE_TOOLS, so it would otherwise restore the backend job's
+      # cache, which has no Flutter, and download Flutter again on every run.
       - uses: jdx/mise-action@v5
         with:
           version: 2026.12.16
+          cache_key_prefix: mise-app
 
       # Gradle's and pub's downloads: the dominant cost of a cold build.
       - uses: actions/cache@v5

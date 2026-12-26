@@ -2,6 +2,7 @@ import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/account/token_storage.dart';
 import 'package:death_dice/analytics/analytics_client.dart';
 import 'package:death_dice/app/app.dart';
+import 'package:death_dice/app/loading_cover.dart';
 import 'package:death_dice/app/services_scope.dart';
 import 'package:death_dice/app/theme.dart';
 import 'package:death_dice/config/app_config.dart';
@@ -44,6 +45,7 @@ class _ServerHostState extends State<ServerHost> {
   );
   AppConfig? config;
   bool failed = false;
+  final loading = ValueNotifier(true);
 
   @override
   void initState() {
@@ -51,7 +53,14 @@ class _ServerHostState extends State<ServerHost> {
     _load();
   }
 
+  @override
+  void dispose() {
+    loading.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
+    loading.value = true;
     setState(() {
       config = null;
       failed = false;
@@ -59,9 +68,13 @@ class _ServerHostState extends State<ServerHost> {
     final wanted = server;
     try {
       final loaded = await AppConfig.load(wanted, widget.client, widget.prefs);
-      if (mounted && server == wanted) setState(() => config = loaded);
+      if (!mounted || server != wanted) return;
+      setState(() => config = loaded);
+      if (widget.versionCode < loaded.minVersionCode) loading.value = false;
     } on Object {
-      if (mounted && server == wanted) setState(() => failed = true);
+      if (!mounted || server != wanted) return;
+      setState(() => failed = true);
+      loading.value = false;
     }
   }
 
@@ -72,7 +85,10 @@ class _ServerHostState extends State<ServerHost> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      LoadingCover(loading: loading, child: _app());
+
+  Widget _app() {
     final config = this.config;
     if (config == null) {
       return MaterialApp(
@@ -86,7 +102,7 @@ class _ServerHostState extends State<ServerHost> {
                     ? () => _switch(Server.production)
                     : null,
               )
-            : const PixelScreen(child: AccountHeading(loading: true)),
+            : const ColoredBox(color: Pixel.night),
       );
     }
     if (widget.versionCode < config.minVersionCode) {
@@ -105,6 +121,7 @@ class _ServerHostState extends State<ServerHost> {
       config: config,
       servers: widget.servers,
       switchServer: _switch,
+      loading: loading,
       child: MyApp(key: ValueKey(server)),
     );
   }

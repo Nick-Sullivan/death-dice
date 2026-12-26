@@ -24,6 +24,8 @@ test('in a browser there is no app: no account, no token, and setNickname is jus
   assert.equal(await host.account(), null);
   assert.equal(await host.token(), undefined);
   assert.deepEqual(await nicknameData(host, 'Nick'), { nickname: 'Nick' });
+  const look = { skins: ['ion', 'ivory'], mat: 'tide' };
+  assert.deepEqual(await nicknameData(host, 'Nick', look), { nickname: 'Nick', ...look });
   await assert.rejects(host.stats());
   host.wake(true);   // does nothing, and doesn't throw
 });

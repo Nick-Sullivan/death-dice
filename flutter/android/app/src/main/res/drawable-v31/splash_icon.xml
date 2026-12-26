@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12's launch screen draws its icon 288dp wide and shows the middle 192dp circle: this puts the
+     loading animation's first frame exactly there, the size lib/app/loading_cover.dart shows it. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/loading_still"
+    android:inset="16.6667%"/>

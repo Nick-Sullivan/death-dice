@@ -1,5 +1,6 @@
 import 'package:death_dice/account/cognito_client.dart';
 import 'package:death_dice/analytics/analytics_client.dart';
+import 'package:death_dice/app/loading_cover.dart';
 import 'package:death_dice/config/app_config.dart';
 import 'package:death_dice/config/server.dart';
 import 'package:death_dice/storage/local_store.dart';
@@ -20,6 +21,7 @@ class ServicesScope extends InheritedWidget {
     required this.config,
     required this.servers,
     required this.switchServer,
+    required this.loading,
     required super.child,
   });
 
@@ -35,6 +37,10 @@ class ServicesScope extends InheritedWidget {
   /// Points the app at another server: every screen is rebuilt, starting at
   /// that server's saved login (or its login screen).
   final void Function(Server server) switchServer;
+
+  /// Whether the loading screen covers the app ([LoadingCover]). A screen that's
+  /// ready to use clears it; set it before going to one that takes a while.
+  final ValueNotifier<bool> loading;
 
   /// Doesn't register a dependency: a scope's services never change (a server
   /// switch builds a new scope), and this lets screens read them from field

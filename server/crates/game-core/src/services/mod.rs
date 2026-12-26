@@ -214,6 +214,10 @@ pub fn game_state_message(game: &GameState) -> Value {
             if let Some(rest) = &p.rest {
                 entry.insert("rest".into(), json!(rest));
             }
+            if let Some(look) = &p.look {
+                entry.insert("skins".into(), json!(look.skins));
+                entry.insert("mat".into(), json!(look.mat));
+            }
             Value::Object(entry)
         })
         .collect();

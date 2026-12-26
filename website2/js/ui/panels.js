@@ -47,16 +47,18 @@ export function scoresPanel({ game, stats, history }) {
     <p class="small">Since you joined this game.</p>`);
 }
 
-/** The menu: who's here, sound, and leaving. */
-export function menuPanel({ game, me, soundOn, onSound, onLeave }) {
+/** The menu: who's here, sound, your dice and mat, and leaving. */
+export function menuPanel({ game, me, soundOn, onSound, onLook, onLeave }) {
   const shown = (p) => (game.mrEleven === p.id ? 'Mr Eleven' : p.name);
   const players = game.players.map((p) => `<div class="prow"><span class="n">${esc(shown(p))}${p.id === me ? ' (you)' : ''}${p.connected === false ? ' <span class="off">offline</span>' : ''}</span></div>`).join('');
   const why = (s) => (s.returning ? ' (back next round)' : s.benched ? ' (benched)' : '');
   const watching = game.spectators.length ? `<p class="small">Watching: ${esc(game.spectators.map((s) => s.name + why(s)).join(', '))}</p>` : '';
   modal(`<h2>Menu</h2>
-    <div class="btnrow"><button class="btn alt" id="mSound">Sound: ${soundOn ? 'on' : 'off'}</button></div>
+    <div class="btnrow"><button class="btn alt" id="mSound">Sound: ${soundOn ? 'on' : 'off'}</button>
+    <button class="btn alt" id="mLook">Dice &amp; mat</button></div>
     <h3>Players</h3>${players}${watching}
     <div class="btnrow"><button class="btn" id="mLeave">Leave game</button></div>`);
   document.getElementById('mSound').onclick = () => { onSound(); closeLayer(); };
+  document.getElementById('mLook').onclick = onLook;
   document.getElementById('mLeave').onclick = () => { closeLayer(); onLeave(); };
 }

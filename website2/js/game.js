@@ -55,7 +55,8 @@ export const total = (rolls) => rolls.flat().reduce((sum, d) => sum + d.value, 0
 export class ServerGame {
   /**
    * selfId(): your public player id. selfName(): your own name (to unmask yourself as Mr Eleven when the
-   * first state you see already has you masked). look(id): { skins, mat } for a player.
+   * first state you see already has you masked). look(id): { skins, mat } for a player
+   * the server has no look for.
    * label(outcome): how an outcome reads in the round history.
    */
   constructor({ selfId = () => '', selfName = () => '', look = () => ({}), label = (o) => o } = {}) {
@@ -128,13 +129,13 @@ export class ServerGame {
       let name = s.nickname || '';
       if (name === ELEVEN) { mrEleven = id; name = this.names.get(id) || (id === this.selfId() ? this.selfName() : ELEVEN); }
       else this.names.set(id, name);
-      const look = this.look(id) || {};
+      const look = this.look(id) || {}, skins = Array.isArray(s.skins) && s.skins.length === 2 ? s.skins : look.skins;
       return {
         id, name, connected: s.connectionStatus !== 'PENDING_TIMEOUT', winCounter: s.winCount || 0,
         finished: !!s.turnFinished, outcome: s.rollResult || '',
         rolls: Array.isArray(s.rolls) ? s.rolls.map((r) => r.map(toDie)) : [],
         rest: decodeRest(s.rest),
-        skins: look.skins || ['ivory', 'ivory'], mat: look.mat || 'classic',
+        skins: skins || ['ivory', 'ivory'], mat: s.mat || look.mat || 'classic',
       };
     });
     // benched: sat out after a shower or a finished drink. returning: said I'm Back Baby, plays next round.

@@ -1,4 +1,4 @@
-// Draws the app icon, the loading screen picture, the loading animation and the Play Store icon:
+// Draws the app icon, the loading animation, the launch screen's picture (its first frame) and the Play Store icon:
 // `node tool/icon.mjs` (about half a minute, nearly all of it the animation).
 // One small 3D scene (a pint and two dice on a table) is ray-marched onto a 108x108 pixel grid, one
 // pixel per dp of Android's adaptive icon, so the objects share a camera, a light and a table.
@@ -273,7 +273,6 @@ const icon = draw(), shown = icon.middle(VISIBLE);
 for (const [name, density] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
   icon.scale(108 * density).save(`${RES}drawable-${name}/ic_launcher_foreground.png`);
   shown.scale(48 * density).round(0.18).save(`${RES}mipmap-${name}/ic_launcher.png`);    // Android 7, which has no adaptive icons
-  shown.scale(144 * density).round(0.18, 2 * density).save(`${RES}drawable-${name}/splash.png`);
 }
 const night = new Picture(1); night.set(0, 0, rgb('#1a0f08'));    // website2's page colour
 for (const dir of ['drawable', 'drawable-v21']) night.save(`${RES}${dir}/background.png`);
@@ -285,4 +284,6 @@ for (let i = 0; i < FRAMES; i++) {
   // round like the launcher's icon, and drawn large so it stays sharp when shown at any size
   frames.push(draw((N - VISIBLE) / 2).middle(VISIBLE).scale(VISIBLE * 4).round(0.5, 4));
 }
-saveGif(fileURLToPath(new URL('../assets/images/loading.gif', import.meta.url)), frames, FRAME_MS);
+for (const to of [`${RES}drawable-nodpi/loading_still.png`, fileURLToPath(new URL('../assets/images/loading.png', import.meta.url))]) frames[0].save(to);
+// the app's loading screen, and website2's lobby while it sets up a table
+for (const to of ['../assets/images/', '../../website2/img/']) saveGif(fileURLToPath(new URL(`${to}loading.gif`, import.meta.url)), frames, FRAME_MS);

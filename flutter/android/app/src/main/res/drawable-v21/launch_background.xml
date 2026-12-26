@@ -3,7 +3,7 @@
     <item>
         <bitmap android:gravity="fill" android:src="@drawable/background"/>
     </item>
-    <item>
-        <bitmap android:gravity="center" android:src="@drawable/splash"/>
-    </item>
+    <!-- Like the loading screen that follows it (lib/app/loading_cover.dart) -->
+    <item android:width="192dp" android:height="192dp" android:gravity="center"
+        android:drawable="@drawable/loading_still"/>
 </layer-list>

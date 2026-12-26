@@ -59,10 +59,10 @@ export class AppHost {
   wake(on) { if (this.inApp) this.ask('wake', !!on).catch(() => {}); }
 }
 
-/** setNickname's data: your name, plus your ID token when the app has logged you in. */
-export async function nicknameData(host, nickname) {
+/** setNickname's data: your name and look, plus your ID token when the app has logged you in. */
+export async function nicknameData(host, nickname, look = {}) {
   const idToken = await host.token();
-  return idToken ? { nickname, idToken } : { nickname };
+  return { nickname, ...look, ...(idToken ? { idToken } : {}) };
 }
 
 export const app = new AppHost();

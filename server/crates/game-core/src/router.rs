@@ -9,6 +9,26 @@ use crate::models::public_player_id;
 use crate::services::{Services, game_state, session, websocket};
 use crate::timing::{self, ms};
 
+/// Every websocket route. API Gateway drops an action it has no route for, so each of these must also be in
+/// `routes` in `terraform/modules/game_lambdas/main.tf` (`tests/routes.rs` checks).
+pub const ROUTES: &[&str] = &[
+    "$connect",
+    "$disconnect",
+    "heartbeat",
+    "getSession",
+    "setSession",
+    "destroySession",
+    "setNickname",
+    "setLook",
+    "createGame",
+    "joinGame",
+    "newRound",
+    "rollDice",
+    "startSpectating",
+    "stopSpectating",
+    "imBack",
+];
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     /// A websocket request. `route` is the API Gateway route key: `$connect`, `$disconnect`, or an action.
@@ -139,6 +159,9 @@ impl Router {
             } => (route, connection_id, body),
         };
         let cid = connection_id.as_str();
+        if !ROUTES.contains(&route.as_str()) {
+            return Ok(Status::NotFound);
+        }
 
         match route.as_str() {
             "$connect" => {
@@ -157,10 +180,10 @@ impl Router {
                 websocket::set_session_id(s, cid, session_id).await?;
             }
             // Everything else acts on the session bound to this connection, never a sessionId in the body.
-            "destroySession" | "setNickname" | "createGame" | "joinGame" | "newRound"
-            | "rollDice" | "startSpectating" | "stopSpectating" | "imBack" => {
+            "destroySession" | "setNickname" | "setLook" | "createGame" | "joinGame"
+            | "newRound" | "rollDice" | "startSpectating" | "stopSpectating" | "imBack" => {
                 let data = match route.as_str() {
-                    "setNickname" | "joinGame" => Some(data(&body)?),
+                    "setNickname" | "setLook" | "joinGame" => Some(data(&body)?),
                     // optional: the website and the app send none
                     "rollDice" => data(&body).ok(),
                     _ => None,
@@ -186,8 +209,19 @@ impl Router {
                                 "accountId without a valid idToken: playing anonymously"
                             );
                         }
-                        session::set_nickname(s, sid, account_id, nickname).await?;
+                        session::set_nickname(
+                            s,
+                            sid,
+                            account_id,
+                            nickname,
+                            session::look_in(&data),
+                        )
+                        .await?;
                     }
+                    "setLook" => match session::look_in(&data.unwrap_or_default()) {
+                        Some(look) => session::set_look(s, sid, look).await?,
+                        None => tracing::info!("setLook without a usable look: ignored"),
+                    },
                     "createGame" => {
                         game_state::create_game(s, sid).await?;
                     }

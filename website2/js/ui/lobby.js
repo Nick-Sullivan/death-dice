@@ -33,9 +33,12 @@ export class Lobby {
   }
   hide() { $('#lobby').hidden = true; }
 
+  /** Waiting for the server: the dice roll in place of the card. text says what for, to screen readers. */
   busy(on, text = '') {
     for (const b of [$('#bHost'), $('#joinForm button'), $('#bResume')]) if (b) b.disabled = on;
-    if (on) this.error(text);
+    if (on) this.error('');
+    $('#lobbyBusy').hidden = !on; $('#lobbyBusy').alt = text;
+    $('#lobby .card').classList.toggle('busy', on);
   }
   error(text) { $('#lobbyErr').textContent = text; }
 

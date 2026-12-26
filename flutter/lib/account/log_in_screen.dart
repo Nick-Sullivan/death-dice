@@ -30,19 +30,20 @@ class _LoginLoadingScreenState extends State<LoginLoadingScreen> {
   }
 
   Future init() async {
-    final Widget screen = await isLoggedIn()
-        ? const GamePage()
-        : const LogInScreen();
+    final loggedIn = await isLoggedIn();
     if (!mounted) return;
+    if (!loggedIn) ServicesScope.of(context).loading.value = false;
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (context) => screen),
+      MaterialPageRoute(
+        builder: (context) => loggedIn ? const GamePage() : const LogInScreen(),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return const PixelScreen(child: AccountHeading(loading: true));
+    return const ColoredBox(color: Pixel.night); // under the loading cover
   }
 
   Future<bool> isLoggedIn() async {
@@ -203,8 +204,11 @@ class _LogInScreenState extends State<LogInScreen> {
           : () async {
               setState(() => isLoading = true);
               var success = await logIn();
+              if (!mounted) return;
+              // until the game page is ready
+              if (success) services.loading.value = true;
               setState(() => isLoading = false);
-              if (success && mounted) {
+              if (success) {
                 Navigator.pushReplacement(
                   context,
                   MaterialPageRoute(builder: (context) => const GamePage()),

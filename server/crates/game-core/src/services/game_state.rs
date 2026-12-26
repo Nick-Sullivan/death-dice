@@ -7,8 +7,8 @@ use serde_json::{Map, Value, json};
 use super::{Services, notify_connections, notify_game_state, notify_game_state_with, with_retry};
 use crate::error::{GameError, Result};
 use crate::models::{
-    ConnectionStatus, Dice, GameAction, GameState, Player, Roll, RollResultNote, SessionAction,
-    Spectator, public_player_id,
+    ConnectionStatus, Dice, GameAction, GameState, Look, Player, Roll, RollResultNote,
+    SessionAction, Spectator, public_player_id,
 };
 use crate::rules;
 use crate::store::{AfterCommit, Transaction};
@@ -29,6 +29,7 @@ pub async fn create_game(services: &Services, session_id: &str) -> Result<GameSt
                 session.account_id.clone(),
                 session.nickname.clone(),
                 Some(session.connection_id.clone()),
+                session.look.clone(),
             )],
             spectators: vec![],
             round_id: 0,
@@ -107,6 +108,7 @@ pub async fn join_game(
             session.account_id.clone(),
             session.nickname.clone(),
             Some(session.connection_id.clone()),
+            session.look.clone(),
         ));
 
         let mut tx = Transaction::new();
@@ -270,6 +272,7 @@ fn bench_and_return(game: &mut GameState) {
             s.account_id,
             s.nickname,
             s.connection_id,
+            s.look,
         ));
     }
 
@@ -316,6 +319,34 @@ pub async fn im_back(services: &Services, session_id: &str) -> Result<()> {
     if let Some(game) = changed {
         notify_game_state(services, &game).await?;
     }
+    Ok(())
+}
+
+/// Changes someone's look in the game, as part of a bigger transaction. Nothing to do if they're not
+/// in it any more, or already look like that.
+pub async fn change_look(
+    services: &Services,
+    session_id: &str,
+    game_id: &str,
+    look: &Look,
+    tx: &mut Transaction,
+) -> Result<()> {
+    let Some(mut game) = game_with(services, session_id, game_id).await? else {
+        return Ok(());
+    };
+    let players = game.players.iter_mut().map(|p| (&p.id, &mut p.look));
+    let spectators = game.spectators.iter_mut().map(|s| (&s.id, &mut s.look));
+    let Some((_, current)) = players.chain(spectators).find(|(id, _)| *id == session_id) else {
+        return Ok(());
+    };
+    if current.as_ref() == Some(look) {
+        return Ok(());
+    }
+    *current = Some(look.clone());
+    game.modified_action = GameAction::SetLook;
+    game.modified_by = session_id.to_string();
+    tx.put_game(&mut game);
+    tx.then(AfterCommit::NotifyGameState(game));
     Ok(())
 }
 
@@ -489,6 +520,7 @@ pub async fn stop_spectating(services: &Services, session_id: &str) -> Result<()
             spectator.account_id,
             spectator.nickname,
             spectator.connection_id,
+            spectator.look,
         ));
 
         let mut tx = Transaction::new();

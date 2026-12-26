@@ -128,11 +128,13 @@ string_enum!(GameAction {
     StartSpectating = "START_SPECTATING",
     StopSpectating = "STOP_SPECTATING",
     ImBack = "IM_BACK",
+    SetLook = "SET_LOOK",
 });
 
 string_enum!(SessionAction {
     CreateConnection = "CREATE_CONNECTION",
     SetNickname = "SET_NICKNAME",
+    SetLook = "SET_LOOK",
     JoinGame = "JOIN_GAME",
     PendingTimeout = "PENDING_TIMEOUT",
     Reconnected = "RECONNECTED",
@@ -194,6 +196,32 @@ impl Roll {
     }
 }
 
+/// What a player picked for their dice and their area of the table. The ids are the clients' (website2's
+/// `dice3d.js` and `mats.js`): the server only passes them on, and a client draws the default for one it
+/// doesn't know.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Look {
+    /// One skin for each of the first two dice; later dice alternate.
+    pub skins: [String; 2],
+    pub mat: String,
+}
+
+impl Look {
+    /// The look, if every id could be one: 1 to 24 of `a-z`, `0-9` and `-`.
+    pub fn new(skins: [&str; 2], mat: &str) -> Option<Self> {
+        let ok = |id: &str| {
+            (1..=24).contains(&id.len())
+                && id
+                    .bytes()
+                    .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+        };
+        (skins.iter().all(|s| ok(s)) && ok(mat)).then(|| Self {
+            skins: skins.map(str::to_string),
+            mat: mat.to_string(),
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: String,
@@ -213,6 +241,9 @@ pub struct Player {
     /// of a round, and on items written before server physics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<String>,
+    /// Missing until they pick one, and for clients that can't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
 }
 
 impl Player {
@@ -222,6 +253,7 @@ impl Player {
         account_id: Option<String>,
         nickname: Option<String>,
         connection_id: Option<String>,
+        look: Option<Look>,
     ) -> Self {
         Self {
             id: id.to_string(),
@@ -234,6 +266,7 @@ impl Player {
             connection_status: ConnectionStatus::Connected,
             connection_id,
             rest: None,
+            look,
         }
     }
 }
@@ -252,6 +285,9 @@ pub struct Spectator {
     /// They tapped I'm Back Baby: they play again from the next round.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub returning: bool,
+    /// As on `Player`, kept for when they play again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
 }
 
 impl Spectator {
@@ -264,6 +300,7 @@ impl Spectator {
             connection_id: player.connection_id,
             benched,
             returning: false,
+            look: player.look,
         }
     }
 }
@@ -308,6 +345,9 @@ pub struct SessionItem {
     pub account_id: Option<String>,
     pub game_id: Option<String>,
     pub nickname: Option<String>,
+    /// The look they take into games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
     #[serde(default = "connection_table")]
     pub table: String,
     /// When DynamoDB may delete the item (epoch seconds, its TTL attribute). Every write pushes it
@@ -327,6 +367,7 @@ impl SessionItem {
             account_id: None,
             game_id: None,
             nickname: None,
+            look: None,
             table: connection_table(),
             expires_at: None,
             version: 0,
@@ -406,6 +447,37 @@ fn with_connection_id(mut m: Item, connection_id: &Option<String>) -> Attr {
     Attr::M(m)
 }
 
+/// Adds `look` only when there is one, so items written before it existed round-trip unchanged.
+fn insert_look(m: &mut Item, look: &Option<Look>) {
+    if let Some(look) = look {
+        let skins = look.skins.iter().map(Attr::s).collect();
+        m.insert(
+            "look".into(),
+            Attr::M(
+                [
+                    ("skins".into(), Attr::L(skins)),
+                    ("mat".into(), Attr::s(&look.mat)),
+                ]
+                .into(),
+            ),
+        );
+    }
+}
+
+fn look_from(item: &Item) -> Result<Option<Look>> {
+    let Some(a) = item.get("look") else {
+        return Ok(None);
+    };
+    let r = Reader::new(as_map(a, "look")?, "look");
+    match r.list("skins")? {
+        [Attr::S(a), Attr::S(b)] => Ok(Some(Look {
+            skins: [a.clone(), b.clone()],
+            mat: r.s("mat")?,
+        })),
+        _ => Err(GameError::Invalid("look: expected two skins".into())),
+    }
+}
+
 fn player_to_attr(p: &Player) -> Attr {
     let mut m: Item = [
         ("id".into(), Attr::s(&p.id)),
@@ -428,6 +500,7 @@ fn player_to_attr(p: &Player) -> Attr {
     if let Some(rest) = &p.rest {
         m.insert("rest".into(), Attr::s(rest));
     }
+    insert_look(&mut m, &p.look);
     with_connection_id(m, &p.connection_id)
 }
 
@@ -449,6 +522,7 @@ fn player_from_attr(a: &Attr) -> Result<Player> {
         connection_status: ConnectionStatus::parse(&r.s("connection_status")?)?,
         connection_id: r.opt_s("connection_id")?,
         rest: r.opt_s("rest")?,
+        look: look_from(m)?,
     })
 }
 
@@ -466,6 +540,7 @@ fn spectator_to_attr(s: &Spectator) -> Attr {
     if s.returning {
         m.insert("returning".into(), Attr::Bool(true));
     }
+    insert_look(&mut m, &s.look);
     with_connection_id(m, &s.connection_id)
 }
 
@@ -482,6 +557,7 @@ fn spectator_from_attr(a: &Attr) -> Result<Spectator> {
             .map(|s| RollResultNote::parse(&s))
             .transpose()?,
         returning: m.contains_key("returning") && r.bool("returning")?,
+        look: look_from(m)?,
     })
 }
 
@@ -545,7 +621,7 @@ impl GameState {
 
 impl SessionItem {
     pub fn to_item(&self) -> Item {
-        let item: Item = [
+        let mut item: Item = [
             ("id".into(), Attr::s(&self.id)),
             ("connection_id".into(), Attr::s(&self.connection_id)),
             (
@@ -563,6 +639,7 @@ impl SessionItem {
             ("version".into(), Attr::n(self.version)),
         ]
         .into();
+        insert_look(&mut item, &self.look);
         with_expiry(item, self.expires_at)
     }
 
@@ -576,6 +653,7 @@ impl SessionItem {
             account_id: r.opt_s("account_id")?,
             game_id: r.opt_s("game_id")?,
             nickname: r.opt_s("nickname")?,
+            look: look_from(item)?,
             table: r.opt_s("table")?.unwrap_or_else(connection_table),
             expires_at: r.opt_n("expires_at")?,
             version: r.n("version")?,

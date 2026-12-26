@@ -217,3 +217,15 @@ test("a throw that isn't this roll's is ignored (the table simulates one itself)
   const [roll] = g.update(msg);
   assert.equal(roll.sim, null);
 });
+
+test("everyone's dice and mat come from the server, with fallbacks for a player it has no look for", () => {
+  const g = game({ look: (id) => (id === 'me' ? { skins: ['ion', 'ion'], mat: 'snow' } : {}) });
+  const data = stateOf({ players: [{ id: 'me' }, { id: 'bob' }, { id: 'old' }] });
+  Object.assign(data.players[1], { skins: ['chrome', 'stout'], mat: 'tide' });
+  const looks = (d) => Object.fromEntries(g.update(d).at(-1).game.players.map((p) => [p.id, [...p.skins, p.mat]]));
+  assert.deepEqual(looks(data), {
+    me: ['ion', 'ion', 'snow'], bob: ['chrome', 'stout', 'tide'], old: ['ivory', 'ivory', 'classic'],
+  });
+  Object.assign(data.players[0], { skins: ['agent', 'agent'], mat: 'gold' });
+  assert.deepEqual(looks({ ...data, version: 2 }).me, ['agent', 'agent', 'gold']);
+});

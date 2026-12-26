@@ -66,6 +66,10 @@ input{font:600 18px var(--px);user-select:text;-webkit-user-select:text}
 /* screens and panels */
 .screen{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:radial-gradient(circle at 50% 40%,#0000,#000b);overflow:auto}
 .card,.modal{width:min(440px,100%);background:#241508;border:3px solid #000;box-shadow:inset 0 0 0 3px var(--gold),6px 6px 0 #000;padding:22px 20px}
+/* the lobby while it waits for the server: the card keeps its size, with the dice rolling in it */
+.card{position:relative}
+.card.busy>*{visibility:hidden}
+.card>#lobbyBusy{position:absolute;inset:0;margin:auto;visibility:visible}
 .card h1{margin:0 0 8px;font:400 clamp(30px,10vw,44px)/1.15 var(--title);color:var(--gold);text-shadow:4px 4px 0 var(--red2),6px 6px 0 #000;text-align:center}
 .card .tag{text-align:center;margin:0 0 16px;opacity:.85}
 .fld{display:block;margin:0 0 14px;font-size:14px;color:#f6efdccc}
@@ -139,6 +143,7 @@ input{font:600 18px var(--px);user-select:text;-webkit-user-select:text}
 .acct{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:0 0 14px;padding:10px;background:#0f0904;border:2px solid #000;box-shadow:inset 0 0 0 2px #5a3a1e;font-size:14px}
 .acct b{color:var(--gold)}.acct .server{flex-basis:100%;display:flex;align-items:center;gap:8px}.acct .server .tabs{flex:1;margin:0}.acct .btn{height:38px;padding:0 12px;font-size:14px}
 .btn.wide{width:100%;margin-top:12px}
+#bLook{margin:0 0 12px}
 .tabs{display:flex;gap:6px;margin:0 0 12px}.tabs button{flex:1;height:40px;border:2px solid #000;background:#0f0904;font-weight:700}.tabs button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
 .form label{display:block;margin:0 0 10px;font-size:14px;color:#f6efdccc}
 .form input{display:block;width:100%;height:46px;margin-top:4px;padding:0 12px;background:#0f0904;color:var(--cream);border:2px solid #000;box-shadow:inset 0 0 0 2px #5a3a1e}

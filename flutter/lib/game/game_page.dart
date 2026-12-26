@@ -49,8 +49,11 @@ class _GamePageState extends State<GamePage> implements AppHost {
       ..setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: _navigate,
+          onPageFinished: (_) => _ready(),
           onWebResourceError: (e) {
-            if (e.isForMainFrame ?? false) setState(() => failed = true);
+            if (!(e.isForMainFrame ?? false) || !mounted) return;
+            setState(() => failed = true);
+            _ready();
           },
         ),
       );
@@ -81,7 +84,13 @@ class _GamePageState extends State<GamePage> implements AppHost {
     return NavigationDecision.prevent;
   }
 
+  /// There's something to see: the loading screen can go.
+  void _ready() {
+    if (mounted) services.loading.value = false;
+  }
+
   void _retry() {
+    services.loading.value = true;
     setState(() => failed = false);
     controller.loadRequest(site);
   }
@@ -104,7 +113,12 @@ class _GamePageState extends State<GamePage> implements AppHost {
   String get _username => services.store.read(usernameKey);
 
   @override
-  Future<String> email() async => services.store.read(accountEmailKey);
+  Future<String> email() async {
+    // The page asks as soon as its lobby is up, often well before everything it
+    // links to has loaded (onPageFinished). A moment for it to draw the answer.
+    Timer(const Duration(milliseconds: 150), _ready);
+    return services.store.read(accountEmailKey);
+  }
 
   @override
   Future<String> idToken() => services.cognito.getIdToken(_username);

@@ -1,11 +1,11 @@
 //! Sessions: a player's identity across reconnects (nickname, account, which game they're in).
 
 use chrono::Utc;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 
 use super::{Services, game_state, notify_connections, with_retry};
 use crate::error::{GameError, Result};
-use crate::models::{SessionAction, SessionItem, public_player_id};
+use crate::models::{Look, SessionAction, SessionItem, public_player_id};
 use crate::store::Transaction;
 
 /// Adds a new session to the transaction and returns its id (a random UUID, kept secret by the client).
@@ -29,6 +29,7 @@ pub async fn set_nickname(
     session_id: &str,
     account_id: Option<String>,
     nickname: &str,
+    look: Option<Look>,
 ) -> Result<()> {
     let mut session = services.store.get_session(session_id).await?;
     let to = [session.connection_id.clone()];
@@ -48,6 +49,8 @@ pub async fn set_nickname(
 
     session.nickname = Some(nickname.to_string());
     session.account_id = account_id;
+    // Clients that can't pick a look send none: keep any there is
+    session.look = look.or(session.look);
     session.modified_action = SessionAction::SetNickname;
 
     let mut tx = Transaction::new();
@@ -57,6 +60,37 @@ pub async fn set_nickname(
     let data = json!({"nickname": session.nickname, "playerId": public_player_id(&session.id)});
     notify_connections(services, &to, "setNickname", Some(data), None, None).await;
     Ok(())
+}
+
+/// The look in a request's data (`{skins: [id, id], mat: id}`), or None if there isn't a usable one.
+pub fn look_in(data: &Map<String, Value>) -> Option<Look> {
+    let skins = data.get("skins")?.as_array()?;
+    let [a, b] = skins.as_slice() else {
+        return None;
+    };
+    Look::new([a.as_str()?, b.as_str()?], data.get("mat")?.as_str()?)
+}
+
+/// New dice or a new mat: kept for the next game, and shown to everyone in this one.
+pub async fn set_look(services: &Services, session_id: &str, look: Look) -> Result<()> {
+    with_retry(|| async {
+        let mut session = services.store.get_session(session_id).await?;
+        // They dropped while this was on its way. Saving it would cancel their disconnect timeout.
+        if session.modified_action == SessionAction::PendingTimeout {
+            return Ok(());
+        }
+        let mut tx = Transaction::new();
+        if let Some(game_id) = session.game_id.as_deref().filter(|g| !g.is_empty()) {
+            game_state::change_look(services, session_id, game_id, &look, &mut tx).await?;
+        }
+        if session.look.as_ref() != Some(&look) {
+            session.look = Some(look.clone());
+            session.modified_action = SessionAction::SetLook;
+            tx.put_session(&mut session);
+        }
+        services.commit(tx).await
+    })
+    .await
 }
 
 pub async fn destroy_session(services: &Services, session_id: &str) -> Result<()> {

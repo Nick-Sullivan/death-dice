@@ -130,6 +130,23 @@ def test_website2_comes_back_after_a_reload_or_a_closed_tab(browser: Browser):
     assert len(joe.dd("d.view.game.players")) == 2, "and isn't a second player"
 
 
+def test_website2_the_dice_roll_while_the_server_answers(browser: Browser):
+    joe = Player(browser, "AVERAGE_JOE")
+    # The request for a game never arrives, so the wait is there to be seen (it gives up after 10 seconds)
+    joe.page.evaluate("""() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (m) { if (!m.includes('createGame')) send.call(this, m); };
+    }""")
+    card = joe.page.locator("#lobby .card").bounding_box()
+    joe.page.click("#bHost")
+    joe.page.wait_for_selector("#lobbyBusy", state="visible")
+    assert joe.page.evaluate("() => document.querySelector('#lobbyBusy').naturalWidth") == 288
+    assert joe.page.is_hidden("#bHost") and joe.page.is_hidden("#nameIn")
+    assert joe.page.locator("#lobby .card").bounding_box() == card, "the card doesn't jump"
+    joe.page.wait_for_selector("#bHost", state="visible")  # it gives up, says why, and you can try again
+    assert joe.page.is_hidden("#lobbyBusy") and joe.page.inner_text("#lobbyErr")
+
+
 def test_website2_unknown_code(browser: Browser):
     joe = Player(browser, "AVERAGE_JOE")
     joe.page.fill("#codeIn", "QQQQ")
@@ -229,3 +246,52 @@ def test_website2_a_showered_player_sits_out_until_they_are_back(browser: Browse
     shower.wait(f"d.view.game.roundId === 3 && !!{MINE}")
     assert shower.page.is_hidden("#bBack")
     assert sorted(n for n, _, _ in joe.players()) == ["AVERAGE_JOE", "SHOWER"]
+
+
+def looks(p: Player):
+    """Each player's skins and mat: as this page has them, and the mat their area is really drawn with."""
+    return p.dd(
+        "Object.fromEntries(d.view.game.players.map((p) => [p.name, [...p.skins, p.mat, d.table.zone(p.id).matId]]))"
+    )
+
+
+def test_website2_everyone_sees_the_dice_and_mat_you_pick(browser: Browser):
+    joe = Player(browser, "AVERAGE_JOE")
+    pete = Player(browser, "AVERAGE_PETE")
+
+    # In the lobby: a skin for each die, and a mat
+    joe.page.click("#bLook")
+    joe.page.click("#lookGrid [data-pick=chrome]")
+    joe.page.click("[data-tab='1']")
+    joe.page.click("#lookGrid [data-pick=stout]")
+    joe.page.click("[data-tab=mat]")
+    joe.page.click("#lookGrid [data-pick=tide]")
+    assert joe.page.get_attribute("#lookGrid [data-pick=tide]", "aria-pressed") == "true"
+    assert joe.page.locator("#lookGrid [aria-pressed=true]").count() == 1
+    joe.page.click("[data-close]")
+
+    pete.join(joe.host())
+    before = {
+        "AVERAGE_JOE": ["chrome", "stout", "tide", "tide"],
+        "AVERAGE_PETE": ["ivory", "ivory", "classic", "classic"],
+    }
+    for p in (joe, pete):
+        p.wait("d.view.game.players.length === 2")
+        assert looks(p) == before
+
+    # Mid-round, with dice already on the table
+    joe.start_round()
+    pete.wait("d.view.game.roundId === 1")
+    pete.roll_until_done()
+    pete.page.click("#bMenu")
+    pete.page.click("#mLook")
+    pete.page.click("#lookGrid [data-pick=lager]")
+    pete.page.click("[data-tab=mat]")
+    pete.page.click("#lookGrid [data-pick=gold]")
+    pete.page.click("[data-close]")
+    after = {**before, "AVERAGE_PETE": ["lager", "ivory", "gold", "gold"]}
+    for p in (joe, pete):
+        p.wait("d.view.game.players.some((p) => p.mat === 'gold') && d.table.isIdle()")
+        assert looks(p) == after
+        drawn = "d.table.zone(d.view.game.players.find((p) => p.name === 'AVERAGE_PETE').id).dice.map((x) => x.skin)"
+        p.wait(f"{drawn}.join() === 'lager,ivory'")

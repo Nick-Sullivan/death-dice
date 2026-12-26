@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use game_core::attr::Item;
 use game_core::models::{
-    Dice, GameState, Roll, RollResult, RollResultNote, RollResultType, SessionItem, Spectator,
-    WebsocketConnectionItem, public_player_id,
+    Dice, GameState, Look, Roll, RollResult, RollResultNote, RollResultType, SessionItem,
+    Spectator, WebsocketConnectionItem, public_player_id,
 };
 use game_core::rules;
 use game_core::services::{game_state_message, game_state_recipients};
@@ -299,6 +299,27 @@ fn benched_and_returning_spectators_round_trip() {
     assert!(!keys(&spectators[0]).contains(&"returning".to_string()));
     assert!(keys(&spectators[1]).contains(&"benched".to_string()));
     assert!(keys(&spectators[1]).contains(&"returning".to_string()));
+}
+
+#[test]
+fn items_with_a_look_round_trip() {
+    let look = Look::new(["chrome", "red-white"], "tide");
+    assert!(look.is_some());
+    let (item, _) = items("games")
+        .into_iter()
+        .find(|(i, _)| GameState::from_item(i).is_ok_and(|g| !g.players.is_empty()))
+        .unwrap();
+    let mut game = GameState::from_item(&item).unwrap();
+    game.players[0].look = look.clone();
+    game.spectators = vec![Spectator::from_player(game.players[0].clone(), None)];
+    assert_eq!(game.spectators[0].look, look);
+    assert_eq!(GameState::from_item(&game.to_item()).unwrap(), game);
+
+    let (item, _) = &items("sessions")[0];
+    let mut session = SessionItem::from_item(item).unwrap();
+    assert!(!session.to_item().contains_key("look"));
+    session.look = look;
+    assert_eq!(SessionItem::from_item(&session.to_item()).unwrap(), session);
 }
 
 #[test]

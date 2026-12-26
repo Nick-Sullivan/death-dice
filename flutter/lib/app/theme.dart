@@ -1,3 +1,4 @@
+import 'package:death_dice/app/loading_cover.dart';
 import 'package:flutter/material.dart';
 
 /// website2's palette and fonts (website2/css/style.css), so the login screens
@@ -212,7 +213,7 @@ class AccountForm extends StatelessWidget {
 }
 
 /// The card's heading: the game's name, or the icon with its dice rolling while
-/// it's busy (drawn by tool/icon.mjs).
+/// it's busy.
 class AccountHeading extends StatelessWidget {
   const AccountHeading({super.key, required this.loading});
 
@@ -224,12 +225,7 @@ class AccountHeading extends StatelessWidget {
       height: 110,
       child: Center(
         child: loading
-            ? Image.asset(
-                'assets/images/loading.gif',
-                height: 110,
-                filterQuality: FilterQuality.medium,
-                semanticLabel: 'Loading',
-              )
+            ? const LoadingDice(size: 110)
             : const PixelTitle('Death\nDice', size: 30),
       ),
     );

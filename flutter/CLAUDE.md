@@ -11,6 +11,7 @@ Organised by feature, like the other apps:
 - `main.dart`: opens shared_preferences and runs `ServerHost`.
 - `app/server_host.dart`: `ServerHost` loads the chosen server's `AppConfig`, builds that server's clients and `LocalStore`, and runs the app inside `ServicesScope`. `switchServer` (from the scope) rebuilds it all for another server.
 - `app/`: `ServicesScope` (the app-wide services; screens read them with `ServicesScope.of(context)`, never a global), `MyApp`, and `theme.dart` (website2's colours and fonts, and the `AccountForm` card the account screens use).
+- `app/loading_cover.dart`: the one loading screen, over the whole app from launch until the login screen or the game page is ready (`ServicesScope.loading`). It matches Android's launch screen (`splash_icon.xml`) in size, place and colour, so change both together. The pictures come from `tool/icon.mjs`.
 - `config/`: `Server` (production and stage: label and site URL) and `AppConfig`, read from the server's `js/app-config.json` (cached for when it's down).
 - `storage/`: `LocalStore` (shared_preferences, per server: `LocalStore.forServer`) and its keys.
 - `account/`: `CognitoClient`, `Account`, and the log-in, sign-up and forgot-password screens.

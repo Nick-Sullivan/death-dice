@@ -1,14 +1,14 @@
 // You, on this device: your name, your dice and mat, and whether sound is on. Kept in localStorage.
-// (Achievements and the skins they unlock come with accounts, in a later batch: for now only the skins and
-// mats everyone starts with can be picked.)
+// (Achievements, and the skins and mats they unlock, come in a later batch: until then everyone can pick any
+// of them but the secret one.)
 
 import { SKINS } from './lib/dice3d.js';
 import { MATS, matOf } from './lib/mats.js';
 
 const KEY = 'dd2-profile';
 
-export const pickableSkins = () => SKINS.filter((s) => !s.by && !s.hidden);
-export const pickableMats = () => MATS.filter((m) => !m.by);
+export const pickableSkins = () => SKINS.filter((s) => !s.hidden);
+export const pickableMats = () => MATS;
 
 /** Names the server refuses, and that would pass for Mr Eleven. */
 export function nameProblem(name) {
@@ -35,6 +35,9 @@ export const profile = (() => {
     sound: saved.sound !== false,
   };
 })();
+
+/** Your look, as setNickname and setLook send it. */
+export const myLook = () => ({ skins: profile.skins, mat: profile.mat });
 
 export function saveProfile() {
   try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch { /* private mode */ }

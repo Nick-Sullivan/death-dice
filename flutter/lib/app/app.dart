@@ -8,7 +8,6 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    precacheImage(const AssetImage("assets/images/can-logo.png"), context);
     return MaterialApp(
       title: 'Death Dice',
       routes: {'/login': (context) => const LoginLoadingScreen()},

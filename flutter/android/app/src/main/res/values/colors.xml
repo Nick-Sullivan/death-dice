@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#eeeeee</color>
+    <color name="ic_launcher_background">#1a0f08</color>
+    <!-- website2's page colour, so the app stays dark from launch to the first frame -->
+    <color name="night">#1a0f08</color>
 </resources>

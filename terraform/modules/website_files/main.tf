@@ -27,6 +27,14 @@ locals {
     && !contains(keys(var.generated_files), lookup(var.renames, path, path))
   }
 
+  # Browsers must check the page and its code for a newer version on every load (a 304 when there
+  # isn't one). Without this header they guess, and the app shows the old site for hours after a
+  # deploy, or a mix of old and new files. Images and fonts rarely change, so they're left alone.
+  cache_control = {
+    for key, file in local.files : key => "no-cache"
+    if can(regex("\\.(html|js|mjs|css|json)$", key))
+  }
+
   generated_files = { for path, content in var.generated_files : "${var.key_prefix}${path}" => content }
 
   all_keys = concat(keys(local.files), keys(local.generated_files))
@@ -46,6 +54,8 @@ resource "aws_s3_object" "files" {
   source       = each.value.source_path
   content      = each.value.content
   etag         = each.value.digests.md5
+
+  cache_control = lookup(local.cache_control, each.key, null)
 }
 
 resource "aws_s3_object" "generated_files" {
@@ -65,7 +75,7 @@ resource "terraform_data" "invalidate_cache" {
   # attributes: a new object's attributes are only known during apply, and a trigger that
   # changes between plan and apply fails the apply.
   triggers_replace = sha256(jsonencode(merge(
-    { for key, file in local.files : key => [file.digests.md5, file.content_type] },
+    { for key, file in local.files : key => [file.digests.md5, file.content_type, lookup(local.cache_control, key, "")] },
     { for key, content in local.generated_files : key => [md5(content), "no-cache"] },
   )))
 

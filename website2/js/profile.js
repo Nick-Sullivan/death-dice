@@ -1,4 +1,4 @@
-// You, on this device: your name, your dice and mat, and whether sound is on. Kept in localStorage.
+// You, on this device: your name, your dice and mat, and whether sound and shake to roll are on. Kept in localStorage.
 // (Achievements, and the skins and mats they unlock, come in a later batch: until then everyone can pick any
 // of them but the secret one.)
 
@@ -33,6 +33,7 @@ export const profile = (() => {
     skins,
     mat: pickableMats().some((m) => m.id === saved.mat) ? saved.mat : matOf().id,
     sound: saved.sound !== false,
+    shake: saved.shake !== false,
   };
 })();
 

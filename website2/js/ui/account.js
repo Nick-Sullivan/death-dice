@@ -51,15 +51,17 @@ export function serverChoice(servers) {
   return `<div class="server"><span>Server</span><div class="tabs">${buttons}</div></div>`;
 }
 
-/** The "logged in as" strip on the lobby card. */
+/** The "logged in as" box on the lobby card. Dice & mat moves into it, next to your stats. */
 export async function showAccount(host) {
   const box = $('#acctBox');
   const account = await host.account();
   if (!account?.email) return;
   box.innerHTML = `<span>Logged in as <b>${esc(account.email)}</b></span>
-    <span><button class="btn alt" id="bStats">Stats</button> <button class="btn" id="bLogOut">Log out</button></span>
+    <div class="acts"><button class="btn alt" id="bStats">Stats</button><button class="btn" id="bLogOut">Log out</button></div>
     ${serverChoice(account.servers)}`;
   box.hidden = false;
+  $('#bStats').after($('#bLook'));
+  $('#lookRow').hidden = true;
   $('#bStats').onclick = () => statsPanel(host);
   $('#bLogOut').onclick = () => host.logOut().catch(() => {});
   for (const b of box.querySelectorAll('[data-server]')) {

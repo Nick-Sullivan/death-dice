@@ -2,13 +2,22 @@
 
 import { esc } from './dom.js';
 import { modal, closeLayer } from './overlays.js';
+import { qrcode } from '../../vendor/qrcode.js';
 
 export function inviteLink(code) { return `${location.origin}${location.pathname}?join=${code}`; }
+
+/** A QR code of text, as SVG: dark on white, with the clear border cameras need. */
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');   // (0: the smallest size that fits)
+  qr.addData(text); qr.make();
+  return qr.createSvgTag({ cellSize: 1, margin: 4, scalable: true, alt: 'QR code of the link' });
+}
 
 export function invitePanel(code) {
   const link = inviteLink(code);
   modal(`<h2>Invite players</h2><p>Friends open the game and enter this code:</p><div class="bigcode">${esc(code)}</div>
     <p>Or send them this link:</p><div class="link">${esc(link)}</div>
+    <div class="qr">${qrSvg(link)}</div>
     <div class="btnrow"><button class="btn" id="cp">Copy link</button>${navigator.share ? '<button class="btn alt" id="sh">Share</button>' : ''}</div>`);
   document.getElementById('cp').onclick = async (e) => {
     try { await navigator.clipboard.writeText(link); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
@@ -47,18 +56,26 @@ export function scoresPanel({ game, stats, history }) {
     <p class="small">Since you joined this game.</p>`);
 }
 
-/** The menu: who's here, sound, your dice and mat, and leaving. */
-export function menuPanel({ game, me, soundOn, onSound, onLook, onLeave }) {
+/** The menu: the scores, sound, shake to roll, your dice and mat, the rules, who's here, and leaving.
+ *  shakeOn: null on a device that can't be shaken (no button). */
+export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onShake, onLook, onLeave }) {
   const shown = (p) => (game.mrEleven === p.id ? 'Mr Eleven' : p.name);
   const players = game.players.map((p) => `<div class="prow"><span class="n">${esc(shown(p))}${p.id === me ? ' (you)' : ''}${p.connected === false ? ' <span class="off">offline</span>' : ''}</span></div>`).join('');
   const why = (s) => (s.returning ? ' (back next round)' : s.benched ? ' (benched)' : '');
   const watching = game.spectators.length ? `<p class="small">Watching: ${esc(game.spectators.map((s) => s.name + why(s)).join(', '))}</p>` : '';
   modal(`<h2>Menu</h2>
-    <div class="btnrow"><button class="btn alt" id="mSound">Sound: ${soundOn ? 'on' : 'off'}</button>
-    <button class="btn alt" id="mLook">Dice &amp; mat</button></div>
+    <div class="menugrid"><button class="btn alt" id="mScores">Scores</button>
+    <button class="btn alt" id="mSound">Sound: ${soundOn ? 'on' : 'off'}</button>
+    ${shakeOn === null ? '' : `<button class="btn alt" id="mShake">Shake: ${shakeOn ? 'on' : 'off'}</button>`}
+    <button class="btn alt" id="mLook">Dice &amp; mat</button>
+    <button class="btn alt" id="mRules">Rules</button></div>
     <h3>Players</h3>${players}${watching}
     <div class="btnrow"><button class="btn" id="mLeave">Leave game</button></div>`);
+  document.getElementById('mScores').onclick = onScores;
   document.getElementById('mSound').onclick = () => { onSound(); closeLayer(); };
+  const shake = document.getElementById('mShake');
+  if (shake) shake.onclick = () => { closeLayer(); onShake(); };
   document.getElementById('mLook').onclick = onLook;
+  document.getElementById('mRules').onclick = rulesPanel;
   document.getElementById('mLeave').onclick = () => { closeLayer(); onLeave(); };
 }

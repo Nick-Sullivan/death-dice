@@ -19,8 +19,10 @@ MINE = "d.view.game.players.find((p) => p.id === d.me())"
 
 
 class Player:
-    def __init__(self, browser: Browser, name: str, query: str = "", size=(420, 860), touch=False):
+    def __init__(self, browser: Browser, name: str, query: str = "", size=(420, 860), touch=False, script=""):
         self.context = browser.new_context(viewport={"width": size[0], "height": size[1]}, has_touch=touch)
+        if script:
+            self.context.add_init_script(script)
         self.name = name
         self.page = self.open(query)
         self.page.fill("#nameIn", name)
@@ -46,6 +48,7 @@ class Player:
         return self.dd("d.view.game.code")
 
     def join(self, code: str):
+        self.page.click("#bJoin")
         self.page.fill("#codeIn", code)
         self.page.click("#joinForm button")
         self.in_game()
@@ -79,9 +82,10 @@ def test_website2_three_players_play_a_round(browser: Browser):
     joe = Player(browser, "AVERAGE_JOE")
     code = joe.host()
     greg = Player(browser, "AVERAGE_GREG", f"join={code}")
-    assert greg.page.input_value("#codeIn") == code, "an invite link fills in the code"
+    assert greg.page.inner_text("#bJoin") == f"Join {code}", "an invite link needs no code typed"
     lucky = Player(browser, "LUCKY_JOE")
-    greg.join(code)
+    greg.page.click("#bJoin")
+    greg.in_game()
     lucky.join(code)
     everyone = [joe, greg, lucky]
     for p in everyone:
@@ -148,11 +152,79 @@ def test_website2_the_dice_roll_while_the_server_answers(browser: Browser):
 
 
 def test_website2_unknown_code(browser: Browser):
+    no_game = "() => document.querySelector('#lobbyErr').textContent.includes('QQQQ')"
     joe = Player(browser, "AVERAGE_JOE")
+    joe.page.click("#bJoin")
+    joe.page.fill("#codeIn", "qq")
+    joe.page.click("#joinForm button")
+    assert "4 letters" in joe.page.inner_text("#joinErr")
     joe.page.fill("#codeIn", "QQQQ")
     joe.page.click("#joinForm button")
-    joe.page.wait_for_function("() => document.querySelector('#lobbyErr').textContent.includes('QQQQ')")
+    joe.page.wait_for_function(no_game)
     assert joe.dd("d.playing") is False
+    joe.page.click("#bJoin")
+    assert joe.page.input_value("#codeIn") == "QQQQ", "still there to correct"
+
+    # An invite to a game that's gone: Join goes back to asking for a code
+    pete = Player(browser, "AVERAGE_PETE", "join=QQQQ")
+    pete.page.click("#bJoin")
+    pete.page.wait_for_function(no_game)
+    assert pete.page.inner_text("#bJoin") == "Join a game"
+
+
+# Stands in for the Android app: logged in, with stats
+APP = """window.DeathDiceApp = { postMessage(text) {
+    const { id, type } = JSON.parse(text);
+    const data = { hello: { email: 'joe@example.com' }, stats: { games_played: 3 }, token: {} }[type];
+    setTimeout(() => window.ddApp.receive({ id, ok: true, data }));
+} };"""
+
+
+def test_website2_top_bar_menu_and_invite(browser: Browser):
+    """The bar's place under a phone's status bar, in a browser and in the app, and what's behind it."""
+    tops = {}
+    for name, script in (("AVERAGE_JOE", ""), ("AVERAGE_PETE", APP)):
+        p = Player(browser, name, size=(412, 860), touch=True, script=script)
+        p.context.new_cdp_session(p.page).send(
+            "Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 58, "bottom": 24}}
+        )
+        if script:
+            p.page.wait_for_selector("#acctBox #bStats")
+        assert p.page.is_visible("#bStats") == bool(script), "stats are for logged-in players"
+        assert p.page.is_visible("#acctBox #bLook") == bool(script) and p.page.is_visible("#bLook")
+        code = p.host()
+        tops[name] = p.page.locator("#codeBtn").bounding_box()["y"]
+    # The app keeps the whole page below the status bar already
+    assert tops == {"AVERAGE_JOE": 66, "AVERAGE_PETE": 8}
+
+    p.page.click("#codeBtn")
+    assert p.page.inner_text(".modal .link").endswith(f"?join={code}")
+    link, qr = (p.page.locator(s).bounding_box() for s in (".modal .link", ".modal .qr svg"))
+    assert qr["y"] >= link["y"] + link["height"] and qr["width"] == qr["height"] > 150
+    p.page.click("[data-close]")
+
+    p.page.click("#bMenu")
+    p.page.click("#mScores")
+    assert "Recent rounds" in p.page.inner_text(".modal")
+    p.page.click("[data-close]")
+    p.page.click("#bMenu")
+    p.page.click("#mRules")
+    assert "Mr Eleven" in p.page.inner_text(".modal")
+    p.page.click("[data-close]")
+
+    def shake_says():
+        p.page.click("#bMenu")
+        return p.page.inner_text("#mShake")
+
+    # (Chrome has iPhones' requestPermission too, and doesn't grant it without a tap)
+    p.page.evaluate(
+        "() => dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } }))"
+    )
+    assert shake_says() == "Shake: on", "it's on without asking"
+    p.page.click("#mShake")
+    assert shake_says() == "Shake: off"
+    p.page.click("#mShake")
+    assert shake_says() == "Shake: on"
 
 
 POSES = """() => {

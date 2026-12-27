@@ -18,9 +18,6 @@
 <header id="bar" hidden>
   <button id="codeBtn" class="code" title="Invite players"><span class="k">Code</span> <b id="codeTxt">----</b></button>
   <div class="spacer"></div>
-  <button class="ib" id="bShake" hidden title="Turn on shake to roll">Shake</button>
-  <button class="ib" id="bRules" title="Rules">?</button>
-  <button class="ib" id="bScores" title="Scores">Scores</button>
   <button class="ib" id="bMenu" title="Menu">≡</button>
 </header>
 
@@ -43,19 +40,15 @@
 <section id="lobby" class="screen" hidden>
   <div class="card">
     <h1>Death<br>Dice</h1>
-    <p class="tag">The obscure drinking game, now with real dice.</p>
     <div id="acctBox" class="acct" hidden></div>
     <label class="fld">Your name<input id="nameIn" maxlength="16" autocomplete="nickname" placeholder="Name"></label>
-    <button id="bLook" class="btn alt wide" type="button">Dice &amp; mat</button>
+    <div class="duo" id="lookRow"><button id="bLook" class="btn alt" type="button">Dice &amp; mat</button></div>
     <div id="resumeBox"></div>
-    <button id="bHost" class="btn big">Host a game</button>
-    <div class="or"><span>or join one</span></div>
-    <form id="joinForm" class="joinrow">
-      <input id="codeIn" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="CODE" aria-label="Game code">
-      <button class="btn">Join</button>
-    </form>
+    <div class="duo">
+      <button id="bHost" class="btn big" type="button">Host a game</button>
+      <button id="bJoin" class="btn big" type="button">Join a game</button>
+    </div>
     <p id="lobbyErr" class="err" role="alert"></p>
-    <p class="small">Host a game, then everyone joins with its code.</p>
     <img id="lobbyBusy" src="img/loading.gif" width="192" height="192" alt="" hidden>
   </div>
 </section>

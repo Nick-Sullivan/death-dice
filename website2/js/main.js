@@ -22,10 +22,12 @@ import { announce, announcing, toast, whenClosed, clearOverlays, closeLayer } fr
 import { Labels } from './ui/labels.js';
 import { RollButton } from './ui/roll-button.js';
 import { Lobby } from './ui/lobby.js';
-import { invitePanel, rulesPanel, scoresPanel, menuPanel } from './ui/panels.js';
+import { invitePanel, scoresPanel, menuPanel } from './ui/panels.js';
 import { lookPanel } from './ui/look.js';
 import { app, nicknameData } from './app.js';
 import { showAccount } from './ui/account.js';
+
+document.documentElement.classList.toggle('in-app', app.inApp);
 
 // ---------- Sound, the table and the server ----------
 const NEW_ROUND_SOUNDS = [
@@ -318,7 +320,11 @@ async function play(code) {
       throw new Error(e.message === 'Invalid nickname' ? "That name won't work. Try another." : e.message);
     });
     const joining = code ? net.request('joinGame', { gameId: code }) : net.request('createGame', undefined, 'joinGame');
-    await joining.catch((e) => { throw new Error(/^Unable to join game/.test(e.message) ? `There's no game ${code}. Check the code.` : e.message); });
+    await joining.catch((e) => { 
+      if (!/^Unable to join game/.test(e.message)) throw e;
+      lobby.setInvite('');
+      throw new Error(`There's no game ${code}. Check the code.`);
+    });
   } catch (e) { lobby.show(e.message, resumable()); }
 }
 
@@ -339,10 +345,8 @@ function enterGame() {
   lobby.hide();
   $('#bar').hidden = false; $('#controls').hidden = false;
   try { if (location.search) history.replaceState(null, '', location.pathname); } catch { /* not allowed */ }
-  if (shake.supported) {
-    if (shake.needsPermission) $('#bShake').hidden = false;
-    else shake.enable().then((ok) => { $('#bShake').hidden = ok; });
-  }
+  // (on an iPhone nothing arrives until you've allowed it, from the menu)
+  if (shake.supported && profile.shake) shake.enable();
   requestWake();
   requestAnimationFrame(fitInsets);
 }
@@ -404,13 +408,12 @@ $('#bLook').onclick = pickLook;
 
 // ---------- The top bar ----------
 $('#codeBtn').onclick = () => { if (view) invitePanel(view.game.code); };
-$('#bRules').onclick = rulesPanel;
-$('#bScores').onclick = () => { if (view) scoresPanel(view); };
 $('#bMenu').onclick = () => {
   if (!view) return;
   menuPanel({
-    game: view.game, me: me(), soundOn: sound.on,
+    game: view.game, me: me(), onScores: () => { if (view) scoresPanel(view); }, soundOn: sound.on,
     onSound: () => { sound.on = !sound.on; profile.sound = sound.on; saveProfile(); },
+    shakeOn: shake.supported ? shake.on : null, onShake: toggleShake,
     onLook: pickLook,
     onLeave: () => leaveGame(),
   });
@@ -422,14 +425,15 @@ app.onBack = () => {
   if (playing) { $('#bMenu').click(); return true; }
   return false;
 };
-$('#bShake').onclick = async () => {
+async function toggleShake() {
+  const turnOn = !shake.on;
+  profile.shake = turnOn; saveProfile();
+  if (!turnOn) { shake.disable(); toast('Shake to roll is off. Hold the dice to roll.'); return; }
   const ok = await shake.enable();
-  $('#bShake').hidden = ok;
   if (!ok && shake.blocked) toast("<b>Shake to roll can't work here:</b> this page isn't being given your phone's motion sensor. Hold the dice to roll.");
   else if (!ok) toast('Shake to roll needs motion access. You can still hold the dice.');
   else toast('<b>Shake to roll is on.</b> Shake harder to throw harder.');
-  render();
-};
+}
 
 // ---------- Start-up ----------
 document.querySelectorAll('img[data-die]').forEach((img) => { img.src = DIE_BUTTONS[img.dataset.die]; });

@@ -10,19 +10,29 @@ export class Shake {
   get supported() { return typeof window.DeviceMotionEvent !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0); }
   get needsPermission() { return typeof DeviceMotionEvent?.requestPermission === 'function'; }
 
-  /** Call from a tap. iPhones ask for permission here. */
+  /** Shakes are really arriving. */
+  get on() { return this.enabled && !!this.seen; }
+
+  disable() {
+    removeEventListener('devicemotion', this.listener);
+    this.enabled = false; this.state = 'idle'; this.onLevel(0);
+  }
+
+  /** Resolves to whether shakes are arriving. Browsers that ask for permission only do it from a tap. Their
+   *  answer isn't taken as final: Chrome says 'prompt' outside a tap, but may send the readings anyway. */
   async enable() {
     if (!this.supported) return false;
-    if (this.needsPermission) {
-      try { if (await DeviceMotionEvent.requestPermission() !== 'granted') return false; } catch { return false; }
-    }
     if (!this.enabled) addEventListener('devicemotion', this.listener);
     this.enabled = true;
+    let allowed = true;
+    if (this.needsPermission) {
+      try { allowed = await DeviceMotionEvent.requestPermission() === 'granted'; } catch { allowed = false; }
+    }
     // Phones send motion readings many times a second. If none arrive, the sensor is blocked (an embedded
     // page, like an artifact viewer, may not be allowed the motion sensor at all).
     const got = this.seen || await new Promise((res) => { (this.waiters ||= []).push(res); setTimeout(() => res(!!this.seen), 1500); });
-    this.blocked = !got;
-    return got;
+    this.blocked = allowed && !got;
+    return this.on;
   }
 
   motion(e) {

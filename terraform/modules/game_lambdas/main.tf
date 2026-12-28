@@ -27,6 +27,9 @@ locals {
     "stopSpectating",
     "imBack",
     "setLook",
+    "kick",
+    "subOut",
+    "drank",
   ]
 }
 

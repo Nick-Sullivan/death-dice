@@ -129,6 +129,10 @@ string_enum!(GameAction {
     StopSpectating = "STOP_SPECTATING",
     ImBack = "IM_BACK",
     SetLook = "SET_LOOK",
+    Kick = "KICK",
+    SubOut = "SUB_OUT",
+    Drank = "DRANK",
+    SetNickname = "SET_NICKNAME",
 });
 
 string_enum!(SessionAction {
@@ -244,6 +248,13 @@ pub struct Player {
     /// Missing until they pick one, and for clients that can't.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<Look>,
+    /// The result whose drink they still have to finish (`DUAL_WIELD`, `HEAD_ON_TABLE` or
+    /// `COCKRING_HANDS`). It lasts across rounds, until they say they drank it or leave the table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drink: Option<RollResultNote>,
+    /// They subbed out after rolling: this round still counts, and they sit out from the next one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub subbing_out: bool,
 }
 
 impl Player {
@@ -267,6 +278,8 @@ impl Player {
             connection_id,
             rest: None,
             look,
+            drink: None,
+            subbing_out: false,
         }
     }
 }
@@ -285,6 +298,9 @@ pub struct Spectator {
     /// They tapped I'm Back Baby: they play again from the next round.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub returning: bool,
+    /// Someone else took them off the table.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
     /// As on `Player`, kept for when they play again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<Look>,
@@ -300,6 +316,7 @@ impl Spectator {
             connection_id: player.connection_id,
             benched,
             returning: false,
+            kicked: false,
             look: player.look,
         }
     }
@@ -500,6 +517,12 @@ fn player_to_attr(p: &Player) -> Attr {
     if let Some(rest) = &p.rest {
         m.insert("rest".into(), Attr::s(rest));
     }
+    if let Some(drink) = p.drink {
+        m.insert("drink".into(), Attr::s(drink.as_str()));
+    }
+    if p.subbing_out {
+        m.insert("subbing_out".into(), Attr::Bool(true));
+    }
     insert_look(&mut m, &p.look);
     with_connection_id(m, &p.connection_id)
 }
@@ -523,6 +546,11 @@ fn player_from_attr(a: &Attr) -> Result<Player> {
         connection_id: r.opt_s("connection_id")?,
         rest: r.opt_s("rest")?,
         look: look_from(m)?,
+        drink: r
+            .opt_s("drink")?
+            .map(|s| RollResultNote::parse(&s))
+            .transpose()?,
+        subbing_out: m.contains_key("subbing_out") && r.bool("subbing_out")?,
     })
 }
 
@@ -539,6 +567,9 @@ fn spectator_to_attr(s: &Spectator) -> Attr {
     }
     if s.returning {
         m.insert("returning".into(), Attr::Bool(true));
+    }
+    if s.kicked {
+        m.insert("kicked".into(), Attr::Bool(true));
     }
     insert_look(&mut m, &s.look);
     with_connection_id(m, &s.connection_id)
@@ -557,6 +588,7 @@ fn spectator_from_attr(a: &Attr) -> Result<Spectator> {
             .map(|s| RollResultNote::parse(&s))
             .transpose()?,
         returning: m.contains_key("returning") && r.bool("returning")?,
+        kicked: m.contains_key("kicked") && r.bool("kicked")?,
         look: look_from(m)?,
     })
 }

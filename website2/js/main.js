@@ -10,7 +10,7 @@ import { Table } from './lib/table.js';
 import { Sound } from './lib/sound.js';
 import { Shake } from './lib/shake.js';
 import { buttonDice } from './lib/buttondice.js';
-import { DIE_BUTTONS, skinButton, blueButton, randomFaces } from './lib/pixeldice.js';
+import { DIE_BUTTONS, BEER_MUG, skinButton, blueButton, randomFaces } from './lib/pixeldice.js';
 import { skinOf } from './lib/dice3d.js';
 import { serverUrl } from './config.js';
 import { ServerNet } from './net.js';
@@ -24,6 +24,7 @@ import { RollButton } from './ui/roll-button.js';
 import { Lobby } from './ui/lobby.js';
 import { invitePanel, scoresPanel, menuPanel } from './ui/panels.js';
 import { lookPanel } from './ui/look.js';
+import { namePanel } from './ui/name.js';
 import { app, nicknameData } from './app.js';
 import { showAccount } from './ui/account.js';
 
@@ -97,9 +98,17 @@ function onState(next) {
     table.sync(p.id, p.rolls.flat(), p.skins, p.rest);
     landed[p.id] = p.rolls.flat().length;
   }
+  if (before) announceKicks(before.game.spectators, next.game.spectators);
   settle(updatePlates);
   settle(applyFlames);
   render();
+}
+
+function announceKicks(before, now) {
+  for (const s of now) {
+    if (!s.kicked || before.some((b) => b.id === s.id)) continue;
+    toast(s.id === me() ? "<b>You were kicked.</b> Tap I'm Back Baby to play again." : `<b>${esc(s.name)}</b> was kicked`);
+  }
 }
 
 /** Once the dice have stopped and every total shows, give people a moment to take the numbers in. */
@@ -233,6 +242,19 @@ addEventListener('keydown', (e) => {
 // Sat out (benched after a shower or a finished drink, or just watching): back in from the next round
 const mySeat = () => view?.game.spectators.find((s) => s.id === me());
 $('#bBack').onclick = () => { if (mySeat() && !mySeat().returning) net.send('imBack'); };
+function subOut() {
+  const p = myPlayer();
+  if (!p) return;
+  net.send('subOut');
+  toast(view.game.roundFinished || !p.rolls.length ? '<b>Subbed out.</b> Go do what you have to do.' : '<b>Subbing out.</b> This round still counts: you sit out from the next one.');
+}
+
+// A drink to finish: these results colour your area until you tap the mug
+const DRINKS = { DUAL_WIELD: ['yellow', '#c9a512'], HEAD_ON_TABLE: ['orange', '#c8621a'], COCKRING_HANDS: ['magenta', '#b0228a'] };
+/** The drink a player owes, once this phone has shown the dice that did it. */
+const owes = (p) => (p && !table.isRolling(p.id) && DRINKS[p.drink]) || null;
+$('#bMug img').src = BEER_MUG;
+$('#bMug').onclick = () => { net.send('drank'); toast('<b>Cheers!</b> Back to normal.'); };
 
 // ---------- Drawing the buttons and labels ----------
 let dieKey = '';
@@ -248,7 +270,8 @@ function render() {
   const rollBtn = $('#bRoll');
   rollBtn.disabled = !ready && !rollButton.charging; rollBtn.classList.toggle('ready', ready);
   rollBtn.hidden = !mine || roundDone || !(ready || rollButton.charging);
-  $('#bNew').hidden = !roundDone; $('#bNew').disabled = !roundDone;
+  const canStart = roundDone && (g.players.length > 0 || g.spectators.some((s) => s.returning));   // (someone has to play it)
+  $('#bNew').hidden = !canStart; $('#bNew').disabled = !canStart;
 
   // The Roll button shows the dice you're about to throw, in your skins
   const next = nextDice(), key = `${g.roundId}|${mine?.rolls.length}|${next.map((d) => d.id + d.skin).join(',')}`;
@@ -267,11 +290,17 @@ function render() {
   $('#bBack').textContent = seat?.returning ? 'Back next round' : "I'm Back Baby";
   let hint = '';
   if (seat?.benched) hint = `Benched: ${label(seat.benched)}`;
+  else if (seat?.kicked) hint = 'Kicked';
   else if (!mine) hint = 'Watching';
+  else if (mine.subbingOut) hint = 'You sit out from next round';
   else if (mine.finished && !g.roundFinished && !table.isRolling(me()) && Date.now() > pendingRoll) {
     hint = `Waiting for: ${g.players.filter((p) => !p.finished).map(shown).join(', ')}`;
   }
   $('#hint').textContent = hint;
+
+  const drink = owes(mine);
+  $('#bMug').hidden = !drink; $('#bMug').dataset.tint = drink?.[0] || '';
+  for (const p of g.players) if (table.order.includes(p.id)) table.setTint(p.id, owes(p)?.[1] || null);
 
   // Each player's total, in a circle in their area, once their dice have landed
   for (const p of g.players) {
@@ -406,6 +435,20 @@ function pickLook() {
 }
 $('#bLook').onclick = pickLook;
 
+// ---------- Your name ----------
+function changeName() {
+  namePanel({
+    eleven: view?.game.mrEleven === me(),
+    async onSave(name) {
+      await net.request('setNickname', await nicknameData(app, name, myLook())).catch((e) => {
+        throw new Error(e.message === 'Invalid nickname' ? "That name won't work. Try another." : e.message);
+      });
+      profile.name = name; saveProfile();
+      toast(`<b>You're now ${esc(name)}.</b>`);
+    },
+  });
+}
+
 // ---------- The top bar ----------
 $('#codeBtn').onclick = () => { if (view) invitePanel(view.game.code); };
 $('#bMenu').onclick = () => {
@@ -414,7 +457,8 @@ $('#bMenu').onclick = () => {
     game: view.game, me: me(), onScores: () => { if (view) scoresPanel(view); }, soundOn: sound.on,
     onSound: () => { sound.on = !sound.on; profile.sound = sound.on; saveProfile(); },
     shakeOn: shake.supported ? shake.on : null, onShake: toggleShake,
-    onLook: pickLook,
+    onLook: pickLook, onName: changeName,
+    onKick: (playerId) => net.send('kick', { playerId }), onSubOut: subOut,
     onLeave: () => leaveGame(),
   });
 };

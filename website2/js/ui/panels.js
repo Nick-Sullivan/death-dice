@@ -56,26 +56,38 @@ export function scoresPanel({ game, stats, history }) {
     <p class="small">Since you joined this game.</p>`);
 }
 
-/** The menu: the scores, sound, shake to roll, your dice and mat, the rules, who's here, and leaving.
- *  shakeOn: null on a device that can't be shaken (no button). */
-export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onShake, onLook, onLeave }) {
+/** The menu: the scores, sound, shake to roll, your dice and mat, your name, the rules, who's here (and kicking
+ *  them), sitting out, and leaving. shakeOn: null on a device that can't be shaken (no button). */
+export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onShake, onLook, onName, onKick, onSubOut, onLeave }) {
+  const mine = game.players.find((p) => p.id === me);
   const shown = (p) => (game.mrEleven === p.id ? 'Mr Eleven' : p.name);
-  const players = game.players.map((p) => `<div class="prow"><span class="n">${esc(shown(p))}${p.id === me ? ' (you)' : ''}${p.connected === false ? ' <span class="off">offline</span>' : ''}</span></div>`).join('');
-  const why = (s) => (s.returning ? ' (back next round)' : s.benched ? ' (benched)' : '');
+  const players = game.players.map((p) => `<div class="prow"><span class="n">${esc(shown(p))}${p.id === me ? ' (you)' : ''}${p.connected === false ? ' <span class="off">offline</span>' : ''}</span>${p.id === me ? '' : `<button class="btn alt" data-kick="${esc(p.id)}" aria-label="Kick ${esc(shown(p))}">Kick</button>`}</div>`).join('');
+  const why = (s) => (s.returning ? ' (back next round)' : s.benched ? ' (benched)' : s.kicked ? ' (kicked)' : '');
   const watching = game.spectators.length ? `<p class="small">Watching: ${esc(game.spectators.map((s) => s.name + why(s)).join(', '))}</p>` : '';
   modal(`<h2>Menu</h2>
     <div class="menugrid"><button class="btn alt" id="mScores">Scores</button>
     <button class="btn alt" id="mSound">Sound: ${soundOn ? 'on' : 'off'}</button>
     ${shakeOn === null ? '' : `<button class="btn alt" id="mShake">Shake: ${shakeOn ? 'on' : 'off'}</button>`}
     <button class="btn alt" id="mLook">Dice &amp; mat</button>
+    <button class="btn alt" id="mName">Change name</button>
     <button class="btn alt" id="mRules">Rules</button></div>
     <h3>Players</h3>${players}${watching}
-    <div class="btnrow"><button class="btn" id="mLeave">Leave game</button></div>`);
+    <div class="btnrow">${mine ? `<button class="btn alt" id="mSub" ${mine.subbingOut ? 'disabled' : ''}>${mine.subbingOut ? 'Out next round' : 'Sub out'}</button>` : ''}
+    <button class="btn" id="mLeave">Leave game</button></div>`);
   document.getElementById('mScores').onclick = onScores;
   document.getElementById('mSound').onclick = () => { onSound(); closeLayer(); };
   const shake = document.getElementById('mShake');
   if (shake) shake.onclick = () => { closeLayer(); onShake(); };
   document.getElementById('mLook').onclick = onLook;
+  document.getElementById('mName').onclick = onName;
+  for (const b of document.querySelectorAll('[data-kick]')) {
+    b.onclick = () => {   // a second tap means it
+      if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Sure?'; b.classList.remove('alt'); return; }
+      closeLayer(); onKick(b.dataset.kick);
+    };
+  }
+  const sub = document.getElementById('mSub');
+  if (sub) sub.onclick = () => { closeLayer(); onSubOut(); };
   document.getElementById('mRules').onclick = rulesPanel;
   document.getElementById('mLeave').onclick = () => { closeLayer(); onLeave(); };
 }

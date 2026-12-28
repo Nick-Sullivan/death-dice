@@ -367,3 +367,89 @@ def test_website2_everyone_sees_the_dice_and_mat_you_pick(browser: Browser):
         assert looks(p) == after
         drawn = "d.table.zone(d.view.game.players.find((p) => p.name === 'AVERAGE_PETE').id).dice.map((x) => x.skin)"
         p.wait(f"{drawn}.join() === 'lager,ivory'")
+
+
+SEAT = "d.view.game.spectators.find((s) => s.id === d.me())"
+
+
+def two_in_a_round(browser: Browser, first: str, second: str):
+    a, b = Player(browser, first), Player(browser, second)
+    b.join(a.host())
+    a.wait("d.view.game.players.length === 2")
+    a.start_round()
+    for p in (a, b):
+        p.wait("d.view.game.roundId === 1 && !d.view.game.roundFinished")
+    return a, b
+
+
+def test_website2_a_kicked_player_can_come_back(browser: Browser):
+    joe, pete = two_in_a_round(browser, "AVERAGE_JOE", "AVERAGE_PETE")
+    joe.roll_until_done()
+    joe.page.click("#bMenu")
+    joe.page.click("[data-kick]")
+    assert joe.page.inner_text("[data-kick]") == "Sure?", "one tap doesn't kick anyone"
+    joe.page.click("[data-kick]")
+
+    joe.wait("d.view.game.roundFinished && d.view.game.players.length === 1")
+    pete.wait(f"{SEAT}?.kicked")
+    pete.page.get_by_text("You were kicked.").wait_for()
+    pete.page.click("#bBack")
+    joe.wait("d.view.game.spectators[0]?.returning")
+    joe.start_round()
+    pete.wait(f"d.view.game.roundId === 2 && !!{MINE}")
+
+
+def test_website2_subbing_out_after_rolling_waits_for_the_next_round(browser: Browser):
+    joe, pete = two_in_a_round(browser, "AVERAGE_JOE", "AVERAGE_PETE")
+    joe.roll_until_done()
+    joe.page.click("#bMenu")
+    joe.page.click("#mSub")
+    joe.wait(f"{MINE}.subbingOut")
+    joe.page.click("#bMenu")
+    assert joe.page.is_disabled("#mSub")
+    joe.page.click("[data-close]")
+    pete.roll_until_done()
+    pete.start_round()
+    joe.wait(f"d.view.game.roundId === 2 && !!{SEAT}")
+
+    # Before rolling, it's straight away: and with nobody left to play, there's no next round to start
+    pete.page.click("#bMenu")
+    pete.page.click("#mSub")
+    joe.wait("d.view.game.players.length === 0")
+    pete.wait("d.view.game.players.length === 0 && document.querySelector('#bNew').hidden")
+    joe.page.click("#bBack")
+    pete.start_round()
+    joe.wait(f"d.view.game.roundId === 3 && !!{MINE}")
+
+
+def test_website2_the_mug_shows_until_the_drink_is_finished(browser: Browser):
+    dual, joe = two_in_a_round(browser, "DUAL", "AVERAGE_JOE")
+    assert dual.page.is_hidden("#bMug")
+    dual.roll_until_done()
+    joe.roll_until_done()
+    tint = "d.table.zone(d.view.game.players.find((p) => p.name === 'DUAL').id).tintTo"
+    dual.start_round()
+    for p in (dual, joe):
+        p.wait(f"d.view.game.roundId === 2 && {tint} === 1")
+    assert joe.page.is_hidden("#bMug"), "it's not their drink"
+    dual.page.click("#bMug")
+    for p in (dual, joe):
+        p.wait(f"{tint} === 0")
+    dual.wait("document.querySelector('#bMug').hidden")
+
+
+def test_website2_changing_your_name_mid_game(browser: Browser):
+    joe, pete = two_in_a_round(browser, "AVERAGE_JOE", "AVERAGE_PETE")
+    joe.page.click("#bMenu")
+    joe.page.click("#mName")
+    joe.page.fill("#newName", "Mr Eleven")
+    joe.page.click("#nameForm button")
+    assert "earn it" in joe.page.inner_text("#nameErr")
+    joe.page.fill("#newName", "New Joe")
+    joe.page.click("#nameForm button")
+    joe.page.wait_for_selector("#nameForm", state="detached")
+    for p in (joe, pete):
+        p.wait("d.view.game.players.some((p) => p.name === 'New Joe')")
+    joe.page.reload()
+    joe.in_game()
+    assert "New Joe" in [n for n, _, _ in joe.players()]

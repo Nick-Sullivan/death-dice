@@ -134,6 +134,19 @@ impl World {
         self.ok(connection_id, "imBack", json!({})).await;
     }
 
+    pub async fn kick(&self, connection_id: &str, player_id: &str) {
+        self.ok(connection_id, "kick", json!({"playerId": player_id}))
+            .await;
+    }
+
+    pub async fn sub_out(&self, connection_id: &str) {
+        self.ok(connection_id, "subOut", json!({})).await;
+    }
+
+    pub async fn drank(&self, connection_id: &str) {
+        self.ok(connection_id, "drank", json!({})).await;
+    }
+
     pub async fn time_out(&self, session_id: &str) {
         self.router
             .handle(Request::session_timeout(session_id))

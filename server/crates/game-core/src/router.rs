@@ -27,6 +27,9 @@ pub const ROUTES: &[&str] = &[
     "startSpectating",
     "stopSpectating",
     "imBack",
+    "kick",
+    "subOut",
+    "drank",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -181,9 +184,10 @@ impl Router {
             }
             // Everything else acts on the session bound to this connection, never a sessionId in the body.
             "destroySession" | "setNickname" | "setLook" | "createGame" | "joinGame"
-            | "newRound" | "rollDice" | "startSpectating" | "stopSpectating" | "imBack" => {
+            | "newRound" | "rollDice" | "startSpectating" | "stopSpectating" | "imBack"
+            | "kick" | "subOut" | "drank" => {
                 let data = match route.as_str() {
-                    "setNickname" | "setLook" | "joinGame" => Some(data(&body)?),
+                    "setNickname" | "setLook" | "joinGame" | "kick" => Some(data(&body)?),
                     // optional: the website and the app send none
                     "rollDice" => data(&body).ok(),
                     _ => None,
@@ -238,6 +242,12 @@ impl Router {
                     "startSpectating" => game_state::start_spectating(s, sid).await?,
                     "stopSpectating" => game_state::stop_spectating(s, sid).await?,
                     "imBack" => game_state::im_back(s, sid).await?,
+                    "kick" => {
+                        let data = data.unwrap_or_default();
+                        game_state::kick(s, sid, required_str(&data, "playerId")?).await?
+                    }
+                    "subOut" => game_state::sub_out(s, sid).await?,
+                    "drank" => game_state::drank(s, sid).await?,
                     _ => unreachable!(),
                 }
             }

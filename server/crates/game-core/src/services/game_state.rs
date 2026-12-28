@@ -234,11 +234,14 @@ pub async fn new_round(services: &Services, session_id: &str) -> Result<()> {
         if !game.round_finished {
             return Ok(None);
         }
+        bench_and_return(&mut game);
+        if game.players.is_empty() {
+            return Ok(None); // everyone's watching: a round nobody plays could never finish
+        }
         game.round_id += 1;
         game.round_finished = false;
         game.modified_action = GameAction::NewRound;
         game.modified_by = session_id;
-        bench_and_return(&mut game);
         for player in game.players.iter_mut() {
             player.outcome = RollResultNote::None;
             player.finished = false;
@@ -258,9 +261,9 @@ pub async fn new_round(services: &Services, session_id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Between rounds: whoever said I'm Back Baby plays again, and anyone sent to the shower or told to
-/// finish their drink sits this round out. Unless that would leave nobody to play: then nobody is benched,
-/// or the round could never finish and nobody could start another.
+/// Between rounds: whoever said I'm Back Baby plays again, anyone who subbed out leaves, and anyone sent
+/// to the shower or told to finish their drink sits this round out. Neither of the last two may leave
+/// nobody to play, or the round could never finish: then those players stay.
 fn bench_and_return(game: &mut GameState) {
     let (back, watching): (Vec<_>, Vec<_>) = std::mem::take(&mut game.spectators)
         .into_iter()
@@ -276,23 +279,33 @@ fn bench_and_return(game: &mut GameState) {
         ));
     }
 
-    let benched = |p: &Player| {
-        matches!(
-            p.outcome,
-            RollResultNote::Shower | RollResultNote::FinishDrink
-        )
-    };
-    if game.players.iter().all(benched) {
+    sit_out(game, |p| p.subbing_out);
+    sit_out(game, |p| bench_reason(p).is_some());
+    for p in game.players.iter_mut() {
+        p.subbing_out = false;
+    }
+}
+
+fn bench_reason(p: &Player) -> Option<RollResultNote> {
+    matches!(
+        p.outcome,
+        RollResultNote::Shower | RollResultNote::FinishDrink
+    )
+    .then_some(p.outcome)
+}
+
+/// Makes spectators of the players `goes` picks, unless that's all of them.
+fn sit_out(game: &mut GameState, goes: impl Fn(&Player) -> bool) {
+    if game.players.iter().all(&goes) {
         return;
     }
     let (out, staying): (Vec<_>, Vec<_>) = std::mem::take(&mut game.players)
         .into_iter()
-        .partition(|p| benched(p));
+        .partition(|p| goes(p));
     game.players = staying;
     for p in out {
-        let reason = p.outcome;
-        game.spectators
-            .push(Spectator::from_player(p, Some(reason)));
+        let reason = bench_reason(&p);
+        game.spectators.push(Spectator::from_player(p, reason));
     }
 }
 
@@ -344,6 +357,34 @@ pub async fn change_look(
     }
     *current = Some(look.clone());
     game.modified_action = GameAction::SetLook;
+    game.modified_by = session_id.to_string();
+    tx.put_game(&mut game);
+    tx.then(AfterCommit::NotifyGameState(game));
+    Ok(())
+}
+
+/// A new name in the game, as part of a bigger transaction. Nothing to do if they're not in it any more,
+/// or already have that name (a phone sends its name again each time it reconnects).
+pub async fn change_nickname(
+    services: &Services,
+    session_id: &str,
+    game_id: &str,
+    nickname: &str,
+    tx: &mut Transaction,
+) -> Result<()> {
+    let Some(mut game) = game_with(services, session_id, game_id).await? else {
+        return Ok(());
+    };
+    let players = game.players.iter_mut().map(|p| (&p.id, &mut p.nickname));
+    let spectators = game.spectators.iter_mut().map(|s| (&s.id, &mut s.nickname));
+    let Some((_, current)) = players.chain(spectators).find(|(id, _)| *id == session_id) else {
+        return Ok(());
+    };
+    if current.as_deref() == Some(nickname) {
+        return Ok(());
+    }
+    *current = Some(nickname.to_string());
+    game.modified_action = GameAction::SetNickname;
     game.modified_by = session_id.to_string();
     tx.put_game(&mut game);
     tx.then(AfterCommit::NotifyGameState(game));
@@ -458,6 +499,12 @@ pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) ->
         let result = rules::calculate_individual_result(&player.rolls, is_mr_eleven);
         player.finished = result.turn_finished;
         player.outcome = result.note;
+        if matches!(
+            result.note,
+            RollResultNote::DualWield | RollResultNote::HeadOnTable
+        ) {
+            player.drink = Some(result.note);
+        }
 
         game.modified_action = GameAction::RollDice;
         game.modified_by = session_id;
@@ -478,32 +525,99 @@ pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) ->
     Ok(())
 }
 
-pub async fn start_spectating(services: &Services, session_id: &str) -> Result<()> {
-    let changed = with_retry(|| async {
-        let (session_id, mut game) = session_game(services, session_id).await?;
-        let Some(index) = game.players.iter().position(|p| p.id == session_id) else {
-            return Ok(None);
+/// Changes the game this session is in and tells everyone. `change` returns whether it changed anything;
+/// nothing happens if it didn't, or if the session isn't in a game.
+async fn change_game(
+    services: &Services,
+    session_id: &str,
+    action: GameAction,
+    change: impl Fn(&mut GameState) -> Result<bool>,
+) -> Result<()> {
+    with_retry(|| async {
+        let session = services.store.get_session(session_id).await?;
+        let Some(game_id) = session.game_id.filter(|g| !g.is_empty()) else {
+            return Ok(());
         };
-        game.modified_action = GameAction::StartSpectating;
-        game.modified_by = session_id;
-        let player = game.players.remove(index);
-        game.spectators.push(Spectator::from_player(player, None));
-
-        if !game.round_finished && game.players.iter().all(|p| p.finished) {
-            rules::finish_round(&mut game)?;
+        let Some(mut game) = game_with(services, session_id, &game_id).await? else {
+            return Ok(());
+        };
+        if !change(&mut game)? {
+            return Ok(());
         }
-
+        game.modified_action = action;
+        game.modified_by = session_id.to_string();
         let mut tx = Transaction::new();
         tx.put_game(&mut game);
-        services.commit(tx).await?;
-        Ok(Some(game))
+        tx.then(AfterCommit::NotifyGameState(game));
+        services.commit(tx).await
     })
-    .await?;
+    .await
+}
 
-    if let Some(game) = changed {
-        notify_game_state(services, &game).await?;
+/// Makes the player at `index` a spectator now, which ends the round if it was only waiting for them.
+fn leave_table(game: &mut GameState, index: usize, kicked: bool) -> Result<()> {
+    let player = game.players.remove(index);
+    let mut spectator = Spectator::from_player(player, None);
+    spectator.kicked = kicked;
+    game.spectators.push(spectator);
+    if !game.round_finished && game.players.iter().all(|p| p.finished) {
+        rules::finish_round(game)?;
     }
     Ok(())
+}
+
+pub async fn start_spectating(services: &Services, session_id: &str) -> Result<()> {
+    change_game(services, session_id, GameAction::StartSpectating, |game| {
+        let Some(index) = game.players.iter().position(|p| p.id == session_id) else {
+            return Ok(false);
+        };
+        leave_table(game, index, false)?;
+        Ok(true)
+    })
+    .await
+}
+
+/// Anyone in the game can take someone else off the table, by public id. They watch until they say
+/// they're back.
+pub async fn kick(services: &Services, session_id: &str, player_id: &str) -> Result<()> {
+    change_game(services, session_id, GameAction::Kick, |game| {
+        let target = |p: &Player| p.id != session_id && public_player_id(&p.id) == player_id;
+        let Some(index) = game.players.iter().position(target) else {
+            return Ok(false);
+        };
+        leave_table(game, index, true)?;
+        Ok(true)
+    })
+    .await
+}
+
+/// Sits this player out until they say they're back. Once they've rolled, the round has to count, so
+/// they leave when the next one starts.
+pub async fn sub_out(services: &Services, session_id: &str) -> Result<()> {
+    change_game(services, session_id, GameAction::SubOut, |game| {
+        let Some(index) = game.players.iter().position(|p| p.id == session_id) else {
+            return Ok(false);
+        };
+        let player = &mut game.players[index];
+        if game.round_finished || player.rolls.is_empty() {
+            leave_table(game, index, false)?;
+        } else if player.subbing_out {
+            return Ok(false);
+        } else {
+            player.subbing_out = true;
+        }
+        Ok(true)
+    })
+    .await
+}
+
+/// They finished the drink they owed.
+pub async fn drank(services: &Services, session_id: &str) -> Result<()> {
+    change_game(services, session_id, GameAction::Drank, |game| {
+        let player = game.players.iter_mut().find(|p| p.id == session_id);
+        Ok(player.is_some_and(|p| p.drink.take().is_some()))
+    })
+    .await
 }
 
 pub async fn stop_spectating(services: &Services, session_id: &str) -> Result<()> {

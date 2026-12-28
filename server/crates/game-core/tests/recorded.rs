@@ -302,6 +302,22 @@ fn benched_and_returning_spectators_round_trip() {
 }
 
 #[test]
+fn player_management_fields_round_trip() {
+    let (item, _) = items("games")
+        .into_iter()
+        .find(|(i, _)| GameState::from_item(i).is_ok_and(|g| !g.players.is_empty()))
+        .unwrap();
+    let mut game = GameState::from_item(&item).unwrap();
+    // (game_items_round_trip checks that nothing new is written when these aren't set)
+    game.players[0].drink = Some(RollResultNote::DualWield);
+    game.players[0].subbing_out = true;
+    let mut kicked = Spectator::from_player(game.players[0].clone(), None);
+    kicked.kicked = true;
+    game.spectators = vec![kicked];
+    assert_eq!(GameState::from_item(&game.to_item()).unwrap(), game);
+}
+
+#[test]
 fn items_with_a_look_round_trip() {
     let look = Look::new(["chrome", "red-white"], "tide");
     assert!(look.is_some());

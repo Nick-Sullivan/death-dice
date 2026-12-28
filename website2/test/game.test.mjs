@@ -229,3 +229,20 @@ test("everyone's dice and mat come from the server, with fallbacks for a player 
   Object.assign(data.players[0], { skins: ['agent', 'agent'], mat: 'gold' });
   assert.deepEqual(looks({ ...data, version: 2 }).me, ['agent', 'agent', 'gold']);
 });
+
+test('kicked, subbing out, and a drink still to finish', () => {
+  const data = stateOf({ players: [{ id: 'me' }, { id: 'bob' }], spectators: [{ id: 'cat', nickname: 'Cat', kicked: true }] });
+  Object.assign(data.players[0], { drink: 'DUAL_WIELD', subbingOut: true });
+  const { game: g } = game().update(data).at(-1);
+  assert.deepEqual(g.players.map((p) => [p.drink, p.subbingOut]), [['DUAL_WIELD', true], ['', false]]);
+  assert.deepEqual(g.spectators, [{ id: 'cat', name: 'Cat', kicked: true }]);
+});
+
+test('changing your name while you are Mr Eleven shows on your own page', () => {
+  let name = 'Old';
+  const g = game({ selfName: () => name });
+  g.update(stateOf({ version: 1, players: [{ id: 'me', nickname: 'Old' }] }));
+  name = 'New';
+  const { game: now } = g.update(stateOf({ version: 2, players: [{ id: 'me', nickname: 'Mr Eleven' }] })).at(-1);
+  assert.equal(now.players[0].name, 'New');
+});

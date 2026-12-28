@@ -104,7 +104,7 @@ input{font:600 18px var(--px);user-select:text;-webkit-user-select:text}
 .modal th:first-child,.modal td:first-child{text-align:left;white-space:normal}
 .scroll{overflow-x:auto}
 .prow{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:2px solid #3a2412}
-.prow .n{flex:1}
+.prow .n{flex:1}.prow .btn{height:36px;padding:0 12px;font-size:14px}
 .ach{display:flex;flex-wrap:wrap;gap:6px;font-size:13px;margin-top:8px}
 .ach span{padding:2px 8px;border:2px solid #5a3a1e}
 .ach span.on{background:var(--gold);color:var(--ink);border-color:#000}

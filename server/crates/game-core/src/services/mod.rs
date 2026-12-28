@@ -218,6 +218,13 @@ pub fn game_state_message(game: &GameState) -> Value {
                 entry.insert("skins".into(), json!(look.skins));
                 entry.insert("mat".into(), json!(look.mat));
             }
+            // Only when they apply: older clients ignore both
+            if let Some(drink) = p.drink {
+                entry.insert("drink".into(), json!(drink.as_str()));
+            }
+            if p.subbing_out {
+                entry.insert("subbingOut".into(), json!(true));
+            }
             Value::Object(entry)
         })
         .collect();
@@ -229,12 +236,15 @@ pub fn game_state_message(game: &GameState) -> Value {
         .map(|s| {
             let mut entry =
                 json!({"id": public_player_id(&s.id), "nickname": mask(&s.id, &s.nickname)});
-            // Only for a benched or returning spectator: older clients ignore both
+            // Only when they apply: older clients ignore them all
             if let Some(reason) = s.benched {
                 entry["benched"] = json!(reason.as_str());
             }
             if s.returning {
                 entry["returning"] = json!(true);
+            }
+            if s.kicked {
+                entry["kicked"] = json!(true);
             }
             entry
         })

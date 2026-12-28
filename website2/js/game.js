@@ -127,7 +127,7 @@ export class ServerGame {
     const players = data.players.map((s) => {
       const id = s.id;
       let name = s.nickname || '';
-      if (name === ELEVEN) { mrEleven = id; name = this.names.get(id) || (id === this.selfId() ? this.selfName() : ELEVEN); }
+      if (name === ELEVEN) { mrEleven = id; name = (id === this.selfId() && this.selfName()) || this.names.get(id) || ELEVEN; }
       else this.names.set(id, name);
       const look = this.look(id) || {}, skins = Array.isArray(s.skins) && s.skins.length === 2 ? s.skins : look.skins;
       return {
@@ -136,11 +136,14 @@ export class ServerGame {
         rolls: Array.isArray(s.rolls) ? s.rolls.map((r) => r.map(toDie)) : [],
         rest: decodeRest(s.rest),
         skins: skins || ['ivory', 'ivory'], mat: s.mat || look.mat || 'classic',
+        // drink: the result they still have to drink for. subbingOut: they sit out from the next round.
+        drink: s.drink || '', subbingOut: !!s.subbingOut,
       };
     });
     // benched: sat out after a shower or a finished drink. returning: said I'm Back Baby, plays next round.
+    // kicked: someone else took them off the table.
     const spectators = (data.spectators || []).map((s) => ({
-      id: s.id, name: s.nickname || '', ...(s.benched ? { benched: s.benched } : {}), ...(s.returning ? { returning: true } : {}),
+      id: s.id, name: s.nickname || '', ...(s.benched ? { benched: s.benched } : {}), ...(s.returning ? { returning: true } : {}), ...(s.kicked ? { kicked: true } : {}),
     }));
     return { code: data.gameId, roundId: data.round?.id ?? 0, roundFinished: !!data.round?.complete, mrEleven, players, spectators };
   }

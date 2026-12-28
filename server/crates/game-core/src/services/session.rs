@@ -24,6 +24,7 @@ pub fn is_valid_nickname(name: &str) -> bool {
         && !name.contains(['<', '>']) // no HTML tags; clients must still escape
 }
 
+/// Their name (and account and look) from now on, in the game they're in too.
 pub async fn set_nickname(
     services: &Services,
     session_id: &str,
@@ -31,13 +32,11 @@ pub async fn set_nickname(
     nickname: &str,
     look: Option<Look>,
 ) -> Result<()> {
-    let mut session = services.store.get_session(session_id).await?;
-    let to = [session.connection_id.clone()];
-
     if !is_valid_nickname(nickname) {
+        let session = services.store.get_session(session_id).await?;
         notify_connections(
             services,
-            &to,
+            &[session.connection_id],
             "setNickname",
             None,
             Some("Invalid nickname"),
@@ -47,17 +46,32 @@ pub async fn set_nickname(
         return Ok(());
     }
 
-    session.nickname = Some(nickname.to_string());
-    session.account_id = account_id;
-    // Clients that can't pick a look send none: keep any there is
-    session.look = look.or(session.look);
-    session.modified_action = SessionAction::SetNickname;
-
-    let mut tx = Transaction::new();
-    tx.put_session(&mut session);
-    services.commit(tx).await?;
+    let session = with_retry(|| async {
+        let mut session = services.store.get_session(session_id).await?;
+        // They dropped while this was on its way. Saving it would cancel their disconnect timeout.
+        if session.modified_action == SessionAction::PendingTimeout {
+            return Ok(None);
+        }
+        let mut tx = Transaction::new();
+        if let Some(game_id) = session.game_id.as_deref().filter(|g| !g.is_empty()) {
+            game_state::change_nickname(services, session_id, game_id, nickname, &mut tx).await?;
+        }
+        session.nickname = Some(nickname.to_string());
+        session.account_id = account_id.clone();
+        // Clients that can't pick a look send none: keep any there is
+        session.look = look.clone().or(session.look);
+        session.modified_action = SessionAction::SetNickname;
+        tx.put_session(&mut session);
+        services.commit(tx).await?;
+        Ok(Some(session))
+    })
+    .await?;
+    let Some(session) = session else {
+        return Ok(());
+    };
 
     let data = json!({"nickname": session.nickname, "playerId": public_player_id(&session.id)});
+    let to = [session.connection_id];
     notify_connections(services, &to, "setNickname", Some(data), None, None).await;
     Ok(())
 }

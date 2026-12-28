@@ -407,7 +407,8 @@ pub fn calculate_group_result(
     Ok((ordered, new_mr_eleven))
 }
 
-/// Applies the round's results to the game: outcomes, win streaks and Mr Eleven.
+/// Applies the round's results to the game: outcomes, win streaks, Mr Eleven, and drinks owed for
+/// cockring hands (the other drinks are owed from the roll itself).
 pub fn finish_round(game: &mut GameState) -> Result<()> {
     let player_rolls: Vec<(String, Vec<Roll>)> = game
         .players
@@ -430,6 +431,9 @@ pub fn finish_round(game: &mut GameState) -> Result<()> {
         player.finished = r.turn_finished;
         if !game.round_finished {
             continue;
+        }
+        if r.note == RollResultNote::CockringHands {
+            player.drink = Some(r.note);
         }
         match r.kind {
             RollResultType::Winner => player.win_counter += 1,

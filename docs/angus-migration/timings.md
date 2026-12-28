@@ -182,3 +182,21 @@ The same two runs after `rollDice` started simulating every throw on the server 
 
 - The physics costs about 1 ms for a typical throw and at most 12 ms (hard or perfect throws run longer before the dice settle). `rollDice` is no slower overall, and memory didn't move, so 1024 MB is still plenty.
 - The `rollDice` retries are still the `test_many_players` bursts. A retried roll re-runs the simulation, which is deterministic, so it produces the same throw.
+
+## Batch 6 (player management), stage, 2026-12-28
+
+The same two runs with `kick`, `subOut`, `drank` and mid-game renaming, from 14:41:59 to 14:44:58 Adelaide time (query window 14:41:55–14:46:58). Both runs passed 34/34.
+
+| | batch 4 | batch 6 |
+|---|---|---|
+| invocations | 841 | 1108 |
+| cold starts | 19, p50 115 ms | 11, p50 120 ms |
+| warm p50 / p95 / max | 29 / 70 / 438 ms | 31 / 63 / 352 ms |
+| `rollDice` warm p50 / p95 | 30 / 95 ms | 32 / 61 ms |
+| `rollDice` retried | 23 of 152 (at most 10) | 10 of 176 (at most 2) |
+| `$disconnect` retried | 36 of 106 (at most 6) | 35 of 140 (at most 4) |
+| non-200 | none | none |
+| max memory | 31 MB | 35 MB |
+
+- The new routes cost the same as the other game writes, 4 store calls each: `subOut` 29 ms, `kick` 30 ms and `drank` 24 ms at p50 (only 2 to 4 requests each).
+- `setNickname` now also updates the game you're in. Its warm p50 is 26 ms; nearly all of these requests come from the lobby, before there's a game to update.

@@ -5,4 +5,4 @@ pub mod codec;
 pub mod shapes;
 pub mod sim;
 
-pub use sim::{Aim, HZ, Inputs, Pose, Still, TRAY_D, TRAY_W, Throw, throw_dice};
+pub use sim::{Aim, ELEV, FAR_MARGIN, HZ, Inputs, Pose, Still, TRAY_D, TRAY_W, Throw, throw_dice};

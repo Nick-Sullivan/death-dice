@@ -12,8 +12,20 @@ use crate::shapes::{Q, V3, dot, qbetween, qmul, qnorm, qrot, shape, slerp, up_sl
 /// The tray's width and depth, in table units: about the size of your own area on a typical phone.
 pub const TRAY_W: f64 = 8.4;
 pub const TRAY_D: f64 = 10.6;
+/// No die's middle goes higher than this. Phones draw the table at an angle, so a die in the air appears
+/// further up the screen than it is: from any higher, one bouncing off a wall would look like it turned
+/// around in the open, or outside the player's area (`every_bounce_is_seen_at_an_edge` in tests).
+const MAX_Y: f64 = 2.4;
+/// The camera's angle above the table: `ELEV` in website2's `table.js`.
+pub const ELEV: f64 = 58.0 * std::f64::consts::PI / 180.0;
+/// How far past the tray the far edge of the area is drawn, which leaves room for a die's height: as in
+/// `bounds` in `table.js`.
+pub const FAR_MARGIN: f64 = 0.75;
+const GRAVITY: f64 = 32.0;
 /// Steps per second of the simulation. Frames are sent at half that (`HZ`).
 const STEP_HZ: usize = 60;
+/// Each step is simulated in this many parts, so a fast die doesn't sink into a wall before it bounces.
+const PARTS: usize = 2;
 pub const HZ: usize = 30;
 
 /// A die's place: [x, y, z, qx, qy, qz, qw], tray coordinates.
@@ -107,7 +119,7 @@ impl Rng {
 /// The same arguments always give the same throw.
 pub fn throw_dice(dice: &[&str], still: &[Still], inputs: &Inputs, seed: u32) -> Throw {
     let inputs = clamp_inputs(inputs);
-    // Retry a few seeds until every die lands flat on the felt (no stacking or leaning)
+    // Retry a few seeds until every die lands flat on the felt (no stacking or leaning), clear of the others
     let mut first = None;
     for k in 0..6u32 {
         let run = simulate(
@@ -116,12 +128,30 @@ pub fn throw_dice(dice: &[&str], still: &[Still], inputs: &Inputs, seed: u32) ->
             &inputs,
             seed.wrapping_add(k.wrapping_mul(7919)),
         );
-        if run.tidy {
-            return finish(run, dice, still);
+        let tidy = run.tidy;
+        let thrown = finish(run, dice, still);
+        if tidy && all_clear(thrown.rest(), dice, still) {
+            return thrown;
         }
-        first.get_or_insert(run);
+        first.get_or_insert(thrown);
     }
-    finish(first.expect("ran at least once"), dice, still)
+    first.expect("ran at least once")
+}
+
+/// Whether no die came to rest inside another.
+fn all_clear(rest: &[Pose], dice: &[&str], still: &[Still]) -> bool {
+    let thrown = dice.iter().zip(rest).map(|(die, p)| (*die, p));
+    let lying: Vec<(&str, &Pose)> = still
+        .iter()
+        .map(|s| (s.die.as_str(), &s.pose))
+        .chain(thrown)
+        .collect();
+    (still.len()..lying.len()).all(|i| {
+        let (die, p) = lying[i];
+        lying[..i].iter().all(|(other, o)| {
+            (p[0] - o[0]).hypot(p[2] - o[2]) > (shape(die).radius + shape(other).radius) * 0.55
+        })
+    })
 }
 
 fn clamp_inputs(i: &Inputs) -> Inputs {
@@ -172,23 +202,27 @@ fn simulate(dice: &[&str], still: &[Still], inputs: &Inputs, seed: u32) -> Run {
     let max_seconds = if perfect { 9 } else { 6 };
     let mut rand = Rng(seed);
     let mut world = PhysicsWorld::new();
-    world.gravity = Vector::new(0.0, -32.0, 0.0);
-    world.integration_parameters.dt = 1.0 / STEP_HZ as f32;
+    world.gravity = Vector::new(0.0, -GRAVITY as f32, 0.0);
+    world.integration_parameters.dt = 1.0 / (STEP_HZ * PARTS) as f32;
 
-    // power: 0 up to 70% strength, rising to 1 at full strength. A full-power throw goes higher and bounces more.
+    // power: 0 up to 70% strength, rising to 1 at full strength. A full-power throw bounces more.
     let power = ((intensity - 0.7) / 0.3).clamp(0.0, 1.0);
     let friction = 0.25;
     let restitution = if perfect { 0.82 } else { 0.38 + 0.3 * power } as f32;
     let material = |c: ColliderBuilder| c.friction(friction).restitution(restitution);
 
-    // the felt and four walls
+    // The felt and four walls. The near and far walls lean the way the camera looks, so a die touches one
+    // just when it's drawn touching the edge of the player's area, however high it is.
     let z = ZONE;
+    let slope = 1.0 / ELEV.tan();
+    let near = Vector::new(0.0, slope as f32, -1.0).normalize();
+    let far_z = (z.z0 - FAR_MARGIN) as f32;
     for (normal, at) in [
         (Vector::Y, Vector::ZERO),
         (Vector::X, Vector::new(z.x0 as f32, 0.0, 0.0)),
         (-Vector::X, Vector::new(z.x1 as f32, 0.0, 0.0)),
-        (Vector::Z, Vector::new(0.0, 0.0, z.z0 as f32)),
-        (-Vector::Z, Vector::new(0.0, 0.0, z.z1 as f32)),
+        (-near, Vector::new(0.0, 0.0, far_z)),
+        (near, Vector::new(0.0, 0.0, z.z1 as f32)),
     ] {
         let wall =
             ColliderBuilder::halfspace(rapier3d::na::Unit::new_unchecked(normal)).translation(at);
@@ -228,7 +262,7 @@ fn simulate(dice: &[&str], still: &[Still], inputs: &Inputs, seed: u32) -> Run {
             };
             let jitter = (rand.next() - 0.5) * w * if aim.is_some() { 0.08 } else { 0.3 };
             let x = (start_x + spread + jitter).clamp(z.x0 + 0.5, z.x1 - 0.5);
-            let y = 1.2 + 1.5 * intensity + rand.next() * 0.6;
+            let y = 1.1 + (MAX_Y - 1.1) * (0.6 * intensity + 0.4 * rand.next());
             let q = qnorm([
                 rand.next() - 0.5,
                 rand.next() - 0.5,
@@ -293,7 +327,7 @@ fn simulate(dice: &[&str], still: &[Still], inputs: &Inputs, seed: u32) -> Run {
             f64::from(r.w),
         ]
     };
-    let gravity_dv = v3(world.gravity * world.integration_parameters.dt);
+    let gravity_dv = v3(world.gravity / STEP_HZ as f32);
     let mut frames = vec![];
     let mut hits = vec![];
     let mut calm = 0;
@@ -302,7 +336,19 @@ fn simulate(dice: &[&str], still: &[Still], inputs: &Inputs, seed: u32) -> Run {
         .map(|&h| v3(world.bodies[h].linvel()))
         .collect();
     for f in 0..max_seconds * STEP_HZ {
-        world.step();
+        for _ in 0..PARTS {
+            world.step();
+            for &h in &bodies {
+                let b = &mut world.bodies[h];
+                // Going up no faster than would just reach MAX_Y, so it still arcs like a thrown die
+                let room = (MAX_Y - f64::from(b.translation().y)).max(0.0);
+                let fastest = (2.0 * GRAVITY * room).sqrt() as f32;
+                let v = b.linvel();
+                if v.y > fastest {
+                    b.set_linvel(Vector::new(v.x, fastest, v.z), true);
+                }
+            }
+        }
         frames.push(bodies.iter().map(|&h| pose_of(&world, h)).collect());
         // A sudden change of velocity (beyond gravity's) is a die hitting something. A bounce changes the
         // velocity by about 1.4x the speed it hit at, which is what cannon.js reported.
@@ -343,13 +389,15 @@ fn finish(mut run: Run, dice: &[&str], still: &[Still]) -> Throw {
     trim_still(&mut run.frames);
     let step = STEP_HZ / HZ;
     let last = run.frames.len() - 1;
-    let frames: Vec<Vec<Pose>> = run
-        .frames
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| i % step == 0 || *i == last)
-        .map(|(_, f)| f.clone())
+    let mut frames: Vec<Vec<Pose>> = (0..=last)
+        .filter(|i| i % step == 0 || *i == last)
+        .map(|i| {
+            let dice = 0..run.frames[i].len();
+            dice.map(|d| run.frames[turning_frame(&run.frames, i, d)][d])
+                .collect()
+        })
         .collect();
+    reach_walls(&mut frames, dice);
     let hits = run
         .hits
         .into_iter()
@@ -366,6 +414,73 @@ fn finish(mut run: Run, dice: &[&str], still: &[Still]) -> Throw {
         frames,
         hits,
         slots,
+    }
+}
+
+/// The frame to send for die `d` in place of frame `i`: usually `i`, but if the die turns around in the
+/// next one, which isn't sent, that one. Otherwise dice would seem to turn before the wall.
+fn turning_frame(frames: &[Vec<Pose>], i: usize, d: usize) -> usize {
+    if i == 0 || i + 2 >= frames.len() {
+        return i;
+    }
+    let at = |f: usize, k: usize| frames[f][d][k];
+    for f in [i, i + 1] {
+        let turns = [0, 2].into_iter().any(|k| {
+            let (before, after) = (at(f, k) - at(f - 1, k), at(f + 1, k) - at(f, k));
+            before * after < 0.0 && before.abs().min(after.abs()) > 0.02
+        });
+        if turns {
+            return f;
+        }
+    }
+    i
+}
+
+/// A die usually touches a wall between two frames, so it's never shown quite reaching it. That gap is small here,
+/// but a wide area spreads the tray several times over, and the gap with it. So where a die turns back just
+/// short of a wall (or a little inside it), put it against the wall in the frame where it's closest.
+fn reach_walls(frames: &mut [Vec<Pose>], dice: &[&str]) {
+    let last = frames.len() - 1;
+    for f in 1..last {
+        for (d, die) in dice.iter().enumerate() {
+            for axis in [0, 2] {
+                let before = frames[f][d][axis] - frames[f - 1][d][axis];
+                let after = frames[f + 1][d][axis] - frames[f][d][axis];
+                if before * after >= 0.0 {
+                    continue;
+                }
+                let (at, gap) = [f, f - 1, f + 1]
+                    .into_iter()
+                    .filter(|&at| at > 0 && at < last)
+                    .map(|at| (at, wall_gap(&frames[at][d], die, axis, before > 0.0)))
+                    .min_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+                    .expect("f itself is there");
+                // (from further away than it moves in a frame, it turned back for another reason)
+                if gap.abs() < before.abs().max(after.abs()) {
+                    frames[at][d][axis] += gap;
+                }
+            }
+        }
+    }
+}
+
+/// How far to move a die along x or z (`axis`) so that it touches the wall at the `high` or low end.
+fn wall_gap(p: &Pose, die: &str, axis: usize, high: bool) -> f64 {
+    // The near and far walls lean, so there a die's height counts too
+    let lean = if axis == 0 { 0.0 } else { 1.0 / ELEV.tan() };
+    let corners = shape(die).vertices.iter().map(|v| {
+        let c = qrot([p[3], p[4], p[5], p[6]], *v);
+        p[axis] + c[axis] - (p[1] + c[1]) * lean
+    });
+    let (low_wall, high_wall) = if axis == 0 {
+        (ZONE.x0, ZONE.x1)
+    } else {
+        (ZONE.z0 - FAR_MARGIN, ZONE.z1)
+    };
+    if high {
+        high_wall - corners.fold(f64::MIN, f64::max)
+    } else {
+        low_wall - corners.fold(f64::MAX, f64::min)
     }
 }
 

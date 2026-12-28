@@ -40,10 +40,7 @@ export class RollButton {
   frame() { if (this.charging && !this.drag?.on) this.showCharge(chargeAt(this.charging)); }
 
   /** Screen pixels per table unit where your dice land, so the dice in your hand match the ones on the felt. */
-  unitPx() {
-    const t = this.table, a = t.trayScreenOf(this.me(), 0, 0), b = t.trayScreenOf(this.me(), 1, 0);
-    return a && b ? Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)) : 40;
-  }
+  unitPx() { return Math.max(20, this.table.diePx(this.me()) || 40); }
 
   down(e) {
     if (!this.canRoll()) return;

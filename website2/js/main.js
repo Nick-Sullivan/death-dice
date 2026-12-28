@@ -321,7 +321,7 @@ whenClosed(render);
 
 function fitInsets() {
   if ($('#bar').hidden) return;
-  table.setInsets(12, 12, Math.round($('#bar').getBoundingClientRect().bottom + 2));
+  table.setInsets(12, 12);
 }
 addEventListener('resize', () => requestAnimationFrame(fitInsets));
 

@@ -8,20 +8,28 @@ import { matOf, matCanvas, matOverlay, animateMat } from './mats.js';
 const pickSkin = (skin, k) => (Array.isArray(skin) ? skin[k % skin.length] || skin[0] : skin) || 'ivory';
 import { Flames } from './fire.js';
 import { SHAPES } from './dicegeo.js';
-import { TRAY, TRAY_W, TRAY_D } from './tray.js';
+import { TRAY, TRAY_W, TRAY_D, DIE_R, fitTray, spread } from './tray.js';
 
 const CANNON = window.CANNON;
-const TMP_Q = new THREE.Quaternion();
+const TMP_Q = new THREE.Quaternion(), TMP_V = new THREE.Vector3();
 /** In a small area the tray is drawn small, but no die is drawn smaller than this (of full size). */
 const MIN_DIE = 0.4;
-/** Put a die mesh at a tray pose. A die drawn bigger than its tray's scale (dieScale) is raised to match,
- *  so it still sits on the felt; x and z stay exactly where the server put it. */
-function poseMesh(z, mesh, x, y, zz, q) {
-  const f = z.dieScale || 1;
-  mesh.scale.setScalar(f); mesh.position.set(x, y * f, zz);
+/** Put a die mesh at a tray pose (without q, turned as it already is). A die drawn bigger than its tray's scale
+ *  (dieScale) is raised to match, so it still sits on the felt. The tray is spread over the area (fitTray), in the
+ *  directions the camera sees: height moves a die up the screen, and the server's walls lean to match, so a die
+ *  hitting a wall is drawn at the area's edge however high it is and however it's turned. */
+function poseMesh(z, mesh, type, x, y, zz, q) {
+  const { dieScale: f, halfW, halfD } = z.fit, lean = 1 / Math.tan(ELEV);
   if (q) mesh.quaternion.set(q[0], q[1], q[2], q[3]);
+  let rx = 0, rz = 0;   // how far the die reaches across and down the screen
+  for (const v of SHAPES[type].vertices) {
+    TMP_V.set(v[0], v[1], v[2]).applyQuaternion(mesh.quaternion);
+    rx = Math.max(rx, Math.abs(TMP_V.x)); rz = Math.max(rz, Math.abs(TMP_V.z - TMP_V.y * lean));
+  }
+  const down = spread(zz - (y - DIE_R) * lean, TRAY_D / 2, halfD, f, rz - DIE_R * lean);
+  mesh.scale.setScalar(f); mesh.position.set(spread(x, TRAY_W / 2, halfW, f, rx), y * f, down + (y - DIE_R) * lean * f);
 }
-const ELEV = 58 * Math.PI / 180;   // camera angle above the table
+const ELEV = 58 * Math.PI / 180;   // camera angle above the table (the server needs it too: sim.rs)
 const GAP = 0.18, MID_GAP = 0.06, RAIL = 0.32;   // MID_GAP: between your area and everyone else's
 
 function pixelTexture(w, h, draw, repeat) {
@@ -97,9 +105,9 @@ export class Table {
     requestAnimationFrame(loop);
   }
 
-  setInsets(top, bottom, clearTop = 0) {
-    if (this.insets.top === top && this.insets.bottom === bottom && this.clearTop === clearTop) return;
-    this.insets = { top, bottom }; this.clearTop = clearTop;
+  setInsets(top, bottom) {
+    if (this.insets.top === top && this.insets.bottom === bottom) return;
+    this.insets = { top, bottom };
     if (this.order.length) this.layout(this.order, this.me);
   }
 
@@ -208,7 +216,7 @@ export class Table {
     const mat = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ color: '#ffffff' }));
     mat.rotation.x = -Math.PI / 2; mat.position.y = 0.002; mat.renderOrder = -3; mat.receiveShadow = true; mat.visible = false; group.add(mat);
     const glow = new THREE.PointLight('#ff6a1a', 0, 6); glow.position.set(0, 1.2, 0); group.add(glow);
-    // the dice, in tray coordinates: fitTray() scales the tray into the area
+    // the dice, in tray coordinates: refit() spreads the tray over the area
     const tray = new THREE.Group(); group.add(tray);
     this.board.add(group);
     const z = { pid, group, tray, lines, flames, stand, flat, glow, fireMat, tint, tintTo: 0, mat, matId: 'classic', dice: [], queue: [], playing: null, tier: 0, mine: false, w: 0, d: 0 };
@@ -273,11 +281,12 @@ export class Table {
   }
 
   bounds(z) {
-    // a die's height shows above it on screen, so keep dice a little further from each zone's top edge
-    const { top, bottom } = this.play(z);
-    // the areas run to the top of the screen, but dice stop short of the floating top bar so they stay in view
-    const underBar = this.zAt(this.clearTop || 0) - z.group.position.z;
-    return { x0: -z.w / 2 + 0.05, x1: z.w / 2 - 0.05, z0: Math.max(top, underBar) + 0.75, z1: bottom - 0.05 };
+    // (0.75: FAR_MARGIN in the server's sim.rs) a die's height shows above it on screen, so keep dice a little further from each zone's top edge
+    // (less in a small area, where the dice are small)
+    const { top, bottom, depth } = this.play(z), size = Math.min(1, Math.max(MIN_DIE, Math.min(z.w / TRAY_W, depth / TRAY_D)));
+    // (dice go right to the edge that's drawn, behind the floating buttons: stopping short of those looked like
+    // bouncing off nothing)
+    return { x0: -z.w / 2 + 0.05, x1: z.w / 2 - 0.05, z0: top + 0.75 * size, z1: bottom - 0.05 };
   }
   zoneSize(pid) { const z = this.zones.get(pid); return z ? { w: z.w, d: z.d, band: this.bandZ } : null; }
 
@@ -326,8 +335,9 @@ export class Table {
     const i0 = Math.floor(f), i1 = Math.min(n, i0 + 1), t = f - i0, a = sim.frames[i0], b = sim.frames[i1];
     made.forEach((d, i) => {
       const p = a[i], q = b[i];
-      poseMesh(z, d.mesh, p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, p.slice(3));
+      d.mesh.quaternion.set(p[3], p[4], p[5], p[6]);
       if (t > 0) d.mesh.quaternion.slerp(TMP_Q.set(q[3], q[4], q[5], q[6]), t);
+      poseMesh(z, d.mesh, d.type, p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t);
     });
   }
 
@@ -347,18 +357,18 @@ export class Table {
     dice.forEach((d, i) => {
       const labels = labelsFor(d.id, slots[i], d.value), pose = poses[i], sk = d.death ? '' : pickSkin(skin, k++);
       const mesh = createDie(d.id, labels, d.death ? DEATH_SKIN : skinOf(sk), d.death);
-      poseMesh(z, mesh, pose[0], pose[1], pose[2], pose.slice(3));
+      poseMesh(z, mesh, d.id, pose[0], pose[1], pose[2], pose.slice(3));
       z.tray.add(mesh);
       z.dice.push({ type: d.id, value: d.value, death: d.death, labels, mesh, pose, skin: sk });
     });
   }
-  /** The area changed size: scale the tray to fit it again. The dice keep their places in the tray. */
+  /** The area changed size: spread the tray over it again. The dice keep their places in the tray. */
   refit(z) {
-    const b = this.bounds(z), s = Math.max(0.01, Math.min((b.x1 - b.x0) / TRAY_W, (b.z1 - b.z0) / TRAY_D));
-    z.tray.position.set((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2);
-    z.tray.scale.setScalar(s);
-    z.dieScale = Math.max(1, MIN_DIE / s);
-    if (!z.playing) for (const d of z.dice) poseMesh(z, d.mesh, d.pose[0], d.pose[1], d.pose[2]);
+    const fit = fitTray(this.bounds(z), MIN_DIE);
+    z.tray.position.set(fit.x, 0, fit.z);
+    z.tray.scale.setScalar(fit.scale);
+    z.fit = fit;
+    if (!z.playing) for (const d of z.dice) poseMesh(z, d.mesh, d.type, d.pose[0], d.pose[1], d.pose[2]);
   }
 
   /** Show exactly these dice (and, with rest, exactly where the server says they lie). */
@@ -377,7 +387,7 @@ export class Table {
         if (d.death || d.skin === want[i]) continue;
         z.tray.remove(d.mesh); d.mesh.userData.dispose();
         d.mesh = createDie(d.type, d.labels, skinOf(want[i]), false); d.skin = want[i];
-        poseMesh(z, d.mesh, d.pose[0], d.pose[1], d.pose[2], d.pose.slice(3)); z.tray.add(d.mesh);
+        poseMesh(z, d.mesh, d.type, d.pose[0], d.pose[1], d.pose[2], d.pose.slice(3)); z.tray.add(d.mesh);
       }
       return;
     }
@@ -586,7 +596,7 @@ export class Table {
     this.splashes ||= [];
     for (const d of made) {
       if (d.skin !== 'splash' || d.death) continue;
-      const p = d.mesh.position; if (p.y / (z.dieScale || 1) > 1.1) continue;
+      const p = d.mesh.position; if (p.y / z.fit.dieScale > 1.1) continue;
       const near = (z.wet || []).some((w) => Math.hypot(w.position.x - p.x, w.position.z - p.z) < 0.35);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 12), new THREE.MeshBasicMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.9, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.02, p.z); z.tray.add(ring);
@@ -636,9 +646,12 @@ export class Table {
   trayScreenOf(pid, tx, tz) {
     const z = this.zones.get(pid); if (!z) return null;
     z.tray.updateMatrixWorld();
-    const v = new THREE.Vector3(tx, 0, tz).applyMatrix4(z.tray.matrixWorld).project(this.camera);
+    const v = new THREE.Vector3(spread(tx, TRAY_W / 2, z.fit.halfW), 0, spread(tz, TRAY_D / 2, z.fit.halfD)).applyMatrix4(z.tray.matrixWorld).project(this.camera);
     return { x: (v.x + 1) / 2 * this.canvas.clientWidth, y: (1 - v.y) / 2 * this.canvas.clientHeight };
   }
+
+  /** Screen pixels per table unit for this player's dice. */
+  diePx(pid) { const z = this.zones.get(pid); return z ? this.cssW / this.Wv * z.tray.scale.x * z.fit.dieScale : 0; }
 
   /** Screen position (CSS px) of a point in a zone, for HTML labels. */
   screenOf(pid, lx, lz, ly = 0) {

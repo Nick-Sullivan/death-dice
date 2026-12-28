@@ -151,6 +151,19 @@ description = "Run website2's unit tests (node --test; offline)"
 dir = "website2"
 run = "node --test test/*.test.mjs"
 
+[tasks."website2:film"]
+description = "Pictures of how throws look on different screens, to check by eye. Saves to [folder] (default /tmp/website2-film)"
+quiet = true
+usage = 'arg "[folder]" help="Where to save the pictures" default="/tmp/website2-film"'
+run = '''
+cargo build -q --manifest-path server/Cargo.toml -p game-local
+RIGGED_DICE_ENABLED=true PORT=8766 server/target/debug/game-local > /dev/null 2>&1 &
+server=$!
+trap "kill $server" EXIT
+sleep 1
+DD_URL=http://localhost:8766/ python tests/browser_tests/film.py "$usage_folder"
+'''
+
 [tasks."flutter:get"]
 description = "Fetch Flutter packages"
 dir = "flutter"

@@ -6,6 +6,8 @@ storage. The page's test hook, window.__dd, reads what the page shows and throws
 
 import os
 
+import pytest
+import throw_paths
 from playwright.sync_api import Browser, Page
 
 # DD_WEBSITE2_URL points the tests elsewhere. With DD_URL (the local server), website2 is under /deathdice/.
@@ -453,3 +455,28 @@ def test_website2_changing_your_name_mid_game(browser: Browser):
     joe.page.reload()
     joe.in_game()
     assert "New Joe" in [n for n, _, _ in joe.players()]
+
+
+@pytest.mark.parametrize("players, size", [(2, (412, 860)), (4, (412, 860)), (2, (1100, 700))])
+def test_website2_dice_bounce_where_you_see_an_edge(browser: Browser, players: int, size: tuple[int, int]):
+    """Judged on the screen, with the dice drawn as high as they are. `mise run website2:film` shows it."""
+    everyone = [Player(browser, "AVERAGE_GREG", size=size) for _ in range(players)]
+    me = everyone[0]
+    code = me.host()
+    for p in everyone[1:]:
+        p.join(code)
+    me.wait(f"d.view.game.players.length === {players}")
+    throw_paths.record(me.page)
+    found = []
+    for n, how in enumerate(("1", "1, { perfect: true }"), 1):
+        me.start_round()
+        for p in everyone:
+            p.wait(f"d.view.game.roundId === {n} && d.canRoll()")
+            p.dd(f"d.roll({how})")
+        me.wait(f"window.throws.length === {n * players} && d.view.game.roundFinished && d.table.isIdle()")
+        found = throw_paths.bounces(me.page)
+        me.page.evaluate("() => document.querySelector('#ann')?.click()")
+    assert len(found) >= 2 * players
+    wrong = throw_paths.not_at_an_edge(found)
+    assert not wrong, f"{len(wrong)} of {len(found)} bounces weren't at an edge"
+    assert sum(b["kick"] for b in found) <= 1, "landing kicks are rare, or the edges are off"

@@ -213,7 +213,7 @@ pub(crate) fn qmul(a: Q, b: Q) -> Q {
         a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
     ]
 }
-pub(crate) fn qrot(q: Q, v: V3) -> V3 {
+pub fn qrot(q: Q, v: V3) -> V3 {
     let p = qmul(
         qmul(q, [v[0], v[1], v[2], 0.0]),
         [-q[0], -q[1], -q[2], q[3]],

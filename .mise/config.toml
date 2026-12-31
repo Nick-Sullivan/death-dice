@@ -202,13 +202,13 @@ flag "--build-name <name>" help="versionName (CI: YYYY.MM.DD.run)" default="0.1.
 run = "flutter build appbundle --release --build-number=$usage_build_number --build-name=$usage_build_name"
 
 [tasks."flutter:run"]
-description = "Run the dev app (\"Death Dice (dev)\", stage only) on a connected Android device or emulator"
+description = "Run the dev app (\"dbg: Death Dice\", stage only) on a connected Android device or emulator"
 dir = "flutter"
 run = "flutter run"
 
 [tasks."flutter:install"]
 quiet = true
-description = "Build the dev app (\"Death Dice (dev)\", com.death_dice.dev, stage only) and install it through Windows adb, next to the Play build. --local: the game from mise run server:run"
+description = "Build the dev app (\"dbg: Death Dice\", com.death_dice.dev, stage only) and install it through Windows adb, next to the Play build. --local: the game from mise run server:run"
 dir = "flutter"
 usage = '''
 flag "--local" help="Load the game from the local server through adb reverse (PORT defaults to 8080)"

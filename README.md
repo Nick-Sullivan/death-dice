@@ -49,7 +49,7 @@ mise run flutter:install --local # the app on your phone or emulator (Windows ad
 - The app is website2 in a WebView, logged in: native login screens, then the page, which gets your ID token from the app so games count towards your stats. Website changes reach the app without an app release.
 - `flutter:install --local` loads `http://127.0.0.1:8080/deathdice/` and runs `adb reverse`, so the phone reaches the server over the adb link. Login and stats use stage. The local server trusts any login.
 - `PORT`, `DISCONNECT_TIMEOUT` and `LATENCY_MS` change the server; `ADB` and `ANDROID_SERIAL` (or `--device`) choose the adb and the device.
-- It installs "Death Dice (dev)" (`com.death_dice.dev`), a separate app next to the Play build. It never plays on production: stage, or with `--local` your laptop's game with stage logins.
+- It installs "dbg: Death Dice" (`com.death_dice.dev`), a separate app next to the Play build. It never plays on production: stage, or with `--local` your laptop's game with stage logins.
 
 Testing (all offline unless noted):
 

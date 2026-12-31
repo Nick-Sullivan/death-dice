@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 ///
 /// In the Play build, developers (the production pool's `developers` group)
 /// can switch between them from the lobby; everyone else stays on production.
-/// Debug builds (the separate "Death Dice (dev)" app) only ever play on stage.
+/// Debug builds (the separate "dbg: Death Dice" app) only ever play on stage.
 enum Server {
   production(
     'Production',

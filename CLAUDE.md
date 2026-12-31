@@ -1,6 +1,15 @@
+<!-- golden:start -->
+@~/wslprojects/golden-rules/rules/core.md
+@~/wslprojects/golden-rules/rules/ui.md
+@~/wslprojects/golden-rules/rules/flutter.md
+@~/wslprojects/golden-rules/rules/terraform.md
+<!-- golden:end -->
+
 # Death Dice
 
 Multiplayer drinking dice game. Rules are in README.md.
+
+The move to angus's UI and server physics runs in batches, listed in `docs/angus-migration/roadmap.md`. Plan one batch at a time, end it with steps Nick can test, and don't start the next until they confirm.
 
 ## Layout
 - `server/` is the game backend, a Rust workspace. In AWS it runs as one Lambda function (`<prefix>-Game`) behind every route of an API Gateway WebSocket and the disconnect-timeout SQS queue, with DynamoDB.
@@ -38,7 +47,7 @@ Multiplayer drinking dice game. Rules are in README.md.
   - State is kept in the S3 bucket `nicks-terraform-states`.
 
 ## Commands
-Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell PATH, so call it by its full path: `/home/nick/.local/bin/mise run <task>`. Run `mise tasks` to list them all.
+Tools and tasks are defined in `.mise/config.toml`. Run `mise tasks` to list them all.
 - Every task is `<area>:<verb>` (areas `py`, `server`, `website2`, `flutter`, `browser`, `tf`, `analytics`), and areas share verbs: `setup`, `test`, `lint` (`--fix`), `fmt`, `run`, `build`.
 - `py:setup`: runs `uv sync`. Python deps are declared in `pyproject.toml`; add new ones with `uv add --dev`.
 - `py:test`: Python unit tests (history and analytics). They are fast and offline. `tests/unit_tests/__init__.py` sets sys.path.
@@ -58,7 +67,7 @@ Tools and tasks are defined in `.mise/config.toml`. mise isn't on Claude's shell
 ## Conventions
 - Rust is formatted with `cargo fmt`.
 - Many files use CRLF line endings (most of `terraform/`, `website/js/`, `lambda/`, some docs). Keep them: a script that rewrites a file in text mode turns it into LF, and git then shows the whole file as changed. After editing, `git diff --stat` should show only the lines you meant to change.
-- In terraform, renaming a resource or a `for_each` key destroys and recreates it. For anything with a unique name in AWS (API Gateway route keys, for example), the create can run before the delete and fail with a 409. Add `moved` blocks so it's updated in place, as `game_api_gateway_integration/main.tf` does.
+- Terraform renames of anything with a unique name in AWS (API Gateway route keys, for example) can fail with a 409, because the create can run before the delete. `game_api_gateway_integration/main.tf` shows the `moved` blocks that avoid it.
 - New behaviour = a service function in `game-core/src/services/`, a route in `Router::handle` (and in `ROUTES` in `router.rs` and `routes` in `terraform/modules/game_lambdas/main.tf`: API Gateway drops an action it has no route for, and only `tests/routes.rs` notices locally), and a test.
 - Rust scenario tests go in `game-core/tests/given_<state>.rs` as `when_<action>_...` functions, driven through the `Router` by the `World` harness in `tests/common/`.
 - Internally `player.id` == session id, and `game.mr_eleven` stores a player id, not a nickname. Session ids are **secret**: clients only ever see `public_player_id(session_id)` (`models.rs`). Requests act on the session bound to the websocket connection (`Router::handle`), never on a `sessionId` in the body. `setSession` is the only exception.
@@ -71,8 +80,8 @@ The rules are in `docs/deployment-rules.md`.
 One workflow, `.github/workflows/deploy-production.yml`, deploys whatever a push to `main` touched: the backend and the app build run side by side, and the upload to Play waits for the backend (and doesn't happen if it failed).
 - Backend, websites and infrastructure: every push to `main` that touches `server/`, `lambda/`, `website/`, `website2/` or `terraform/` runs the tests and then `tf:apply production --yes` (`.github/workflows/deploy-production.yml`), as the `DeathDiceGithubDeploy` role from `production_permanent` (repo variable `AWS_DEPLOY_ROLE_ARN`). So a commit to `main` there is a production deploy. Stage is only ever deployed by hand.
 - Flutter app: every push to `main` that touches `flutter/` ships to the Play internal track (the workflow's `app` job builds it and `play` uploads it; versionCode is 2000 + its run number). Versions are automatic, so never bump `pubspec.yaml`. CI runs the same mise tasks as you (`flutter:lint`, `flutter:test`, `flutter:build`), so keep them green. Play production is a promotion of that internal build in the Play Console, never CI. A manual "Run workflow" redoes the backend and/or the internal build. The build needs no AWS. The SSM parameter `/DeathDice/Production/FlutterEnv` and the `GithubFlutterRelease` role are left over from builds that bundled a `.env`.
-- Never change the Android `applicationId` (`com.death_dice`). Play would treat it as a new app. Debug builds are a separate app, `com.death_dice.dev` ("Death Dice (dev)"), that only plays on stage (`Server.forBuild`).
+- The Android `applicationId` is `com.death_dice`. Debug builds are a separate app, `com.death_dice.dev` ("dbg: Death Dice"), that only plays on stage (`Server.forBuild`).
 - To stop supporting old apps, raise `minVersionCode` in `app_config` (both environments' `main.tf`): older builds then show "Time to update".
 
 ## Never without asking
-`terraform apply`/`destroy`, anything that touches AWS, committing `.env` files, or creating branches or committing anything.
+Anything that touches AWS, or committing `.env` files.

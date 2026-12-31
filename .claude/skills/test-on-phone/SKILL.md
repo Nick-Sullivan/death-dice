@@ -26,7 +26,7 @@ cd ~/wslprojects/death-dice
 
 ## Which backend it talks to
 
-The debug build is a separate app, **Death Dice (dev)** (`com.death_dice.dev`), and only ever plays
+The debug build is a separate app, **dbg: Death Dice** (`com.death_dice.dev`), and only ever plays
 on stage, with stage accounts. The Play build (`com.death_dice`) starts on production; accounts in the
 production pool's `developers` group get a **Server** choice in its lobby, and stage's login screen
 there has **Back to production**. The app reads each server's settings from

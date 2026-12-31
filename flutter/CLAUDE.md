@@ -55,7 +55,7 @@ copy, delete it — don't reword it into another explanation.
   (the `app` and `play` jobs of `.github/workflows/deploy-production.yml`), and CI runs `flutter test` first — keep
   tests green on `main`. Versions are automatic; never bump `pubspec.yaml`.
 - Never change the Android `applicationId` (`com.death_dice`). Debug builds add `.dev`
-  ("Death Dice (dev)") and only play on stage (`Server.forBuild`).
+  ("dbg: Death Dice") and only play on stage (`Server.forBuild`).
 - Play production is a promotion in the Play Console, never CI.
 - Nothing environment-specific is bundled: one build reads each server's settings from its site at
   runtime, so the release workflow needs no AWS.

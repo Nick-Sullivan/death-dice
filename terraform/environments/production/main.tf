@@ -117,7 +117,7 @@ module "game" {
   cognito_client_id        = local.permanent_output.cognito_client_id
 }
 
-# When the game history is uploaded to S3, start SQL queries
+# When the game history is uploaded to S3, count it into the stats
 
 module "analytics" {
   source                       = "./../../modules/analytics"

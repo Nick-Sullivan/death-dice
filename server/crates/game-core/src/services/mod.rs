@@ -1,10 +1,11 @@
 //! What the game does in response to each request: one function per action, grouped by what it
-//! changes (`websocket`, `session`, `game_state`), `progress` for an account's stats, and `bugs` for bug reports. The rules live in `crate::rules`.
+//! changes (`websocket`, `session`, `game_state`), `progress` for an account's stats, `unlocks` for achievements, and `bugs` for bug reports. The rules live in `crate::rules`.
 
 pub mod bugs;
 pub mod game_state;
 pub mod progress;
 pub mod session;
+pub mod unlocks;
 pub mod websocket;
 
 use std::future::Future;
@@ -18,7 +19,7 @@ use serde_json::{Map, Value, json};
 use crate::account::{AccountVerifier, NoAccounts};
 use crate::error::{GameError, Result};
 use crate::models::{GameState, public_player_id};
-use crate::store::{AfterCommit, ClientNotifier, EventPublisher, Store, Transaction};
+use crate::store::{AfterCommit, ClientNotifier, EventPublisher, Store, Transaction, WriteOp};
 use crate::timing::{self, TimedNotifier, TimedStore};
 
 /// Settings read once at startup (environment variables in the Lambda).
@@ -79,21 +80,38 @@ impl Services {
         }
     }
 
-    /// Writes the transaction, then runs its after-commit work. An empty transaction writes nothing
-    /// and runs nothing.
+    /// Writes the transaction, then runs its after-commit work. If it finished a round, players then hear
+    /// what they unlocked. An empty transaction writes nothing and runs nothing.
     pub async fn commit(&self, tx: Transaction) -> Result<()> {
         if tx.ops.is_empty() {
             return Ok(());
+        }
+        let mut rounds = vec![];
+        let mut finished = None;
+        if tx.ops.iter().any(|op| matches!(op, WriteOp::PutRound(_))) {
+            for op in &tx.ops {
+                match op {
+                    WriteOp::PutRound(fact) => rounds.push(fact.clone()),
+                    WriteOp::PutGame { item, .. } => finished = Some(item.clone()),
+                    _ => {}
+                }
+            }
         }
         self.store.commit(tx.ops).await?;
         for after in tx.after {
             match after {
                 AfterCommit::NotifyGameState(game) => notify_game_state(self, &game).await?,
+                AfterCommit::NotifyThrow(game, throw) => {
+                    notify_game_state_with(self, &game, Some(throw)).await?
+                }
                 AfterCommit::Notify {
                     connection_ids,
                     message,
                 } => self.notifier.send(&connection_ids, &message).await,
             }
+        }
+        if let Some(game) = finished {
+            unlocks::tell(self, &game, &rounds).await;
         }
         Ok(())
     }

@@ -1,5 +1,12 @@
+terraform {
+  required_providers {
+    aws = {
+      source = "hashicorp/aws"
+    }
+  }
+}
+
 locals {
-  s3_output_arn      = "${var.s3_arn}/athena"
   s3_output_location = "s3://${var.s3_name}/athena"
 }
 
@@ -92,9 +99,15 @@ resource "aws_glue_catalog_table" "game" {
   name          = "game"
   database_name = aws_athena_database.athena.name
   table_type    = "EXTERNAL_TABLE"
+  # Partition projection: Athena works out the days itself, so nothing has to add a partition for each one
   parameters = {
-    EXTERNAL       = "TRUE"
-    classification = "parquet"
+    EXTERNAL                    = "TRUE"
+    classification              = "parquet"
+    "projection.enabled"        = "true"
+    "projection.date_id.type"   = "date"
+    "projection.date_id.format" = "yyyy-MM-dd"
+    "projection.date_id.range"  = "2023-01-01,NOW"
+    "storage.location.template" = "s3://${var.s3_name}/data/table=Game/date_id=$${date_id}/"
   }
 
   partition_keys {
@@ -167,11 +180,4 @@ resource "aws_glue_catalog_table" "game" {
     }
 
   }
-}
-
-resource "aws_athena_named_query" "all_stats_per_account" {
-  name      = "all_stats_per_account"
-  workgroup = aws_athena_workgroup.athena.id
-  database  = aws_athena_database.athena.name
-  query     = file("${path.module}/query.sql")
 }

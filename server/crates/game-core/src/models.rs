@@ -204,8 +204,8 @@ impl Roll {
 }
 
 /// What a player picked for their dice and their area of the table. The ids are the clients' (website2's
-/// `dice3d.js` and `mats.js`): the server only passes them on, and a client draws the default for one it
-/// doesn't know.
+/// `dice3d.js` and `mats.js`): the server knows only which achievement unlocks each one
+/// (`progress::achievements`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     /// One skin for each of the first two dice; later dice alternate.

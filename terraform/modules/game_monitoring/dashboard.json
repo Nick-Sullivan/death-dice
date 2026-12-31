@@ -147,12 +147,10 @@
                   ]
               },
               "metrics": [
-                  [ { "expression": "RUNNING_SUM(m1+m8+m9+m10+m11)", "id": "e1", "label": "Cumulative Processing Time", "region": "ap-southeast-2" } ],
+                  [ { "expression": "RUNNING_SUM(m1+m8+m10)", "id": "e1", "label": "Cumulative Processing Time", "region": "ap-southeast-2" } ],
                   [ "AWS/Lambda", "Duration", "FunctionName", "${name}-Game", "Resource", "${name}-Game", { "id": "m1", "visible": false } ],
                   [ ".", ".", ".", "${name}-ExtractAndTransform", { "id": "m8", "visible": false } ],
-                  [ "...", "${name_analytics}-CacheResult", { "id": "m9", "visible": false } ],
-                  [ "...", "${name_analytics}-GetStatistics", { "id": "m10", "visible": false } ],
-                  [ "...", "${name_analytics}-StartQuery", { "id": "m11", "visible": false } ]
+                  [ "...", "${name_analytics}-GetStatistics", { "id": "m10", "visible": false } ]
               ],
               "period": 300,
               "region": "ap-southeast-2",

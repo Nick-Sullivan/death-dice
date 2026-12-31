@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AppHost, nicknameData } from '../js/app.js';
-import { serverChoice, statRows } from '../js/ui/account.js';
+import { achievementList, serverChoice, statRows } from '../js/ui/account.js';
+import { about, choices, earnedToast } from '../js/ui/unlocks.js';
 
 /** A window with the app's channel; `answer(msg)` decides each reply (undefined: never answers). */
 function inApp(answer) {
@@ -93,4 +94,30 @@ test('developers get a Server choice that asks the app to switch; everyone else 
   const win = inApp((m) => (m.type === 'server' ? { ok: true } : null));
   await new AppHost(win).useServer('stage');
   assert.deepEqual(win.sent, [{ id: 1, type: 'server', data: 'stage' }]);
+});
+
+const LOOKS = [{ id: 'ivory', name: 'Ivory' }, { id: 'a', name: 'Aye', by: 'ach1' }, { id: 'b', name: 'Bee', by: 'ach2' }, { id: 'c', name: 'Sea', by: 'secret' }];
+const EARNED = { id: 'ach1', title: 'One', how: 'Do it', have: 3, need: 3 }, NOT_YET = { id: 'ach2', title: 'Two', how: "Don't", have: 1, need: 3 };
+
+test('looks are open once earned, and one the server says nothing about is not shown', () => {
+  const list = choices(LOOKS, [EARNED, NOT_YET]);
+  assert.deepEqual(list.map((c) => [c.look.id, c.open]), [['ivory', true], ['a', true], ['b', false]]);
+});
+
+test('the info line says how to unlock it and how far along you are, or that a browser never counts', () => {
+  const [starter, open, locked] = choices(LOOKS, [EARNED, NOT_YET]);
+  assert.match(about(starter, true), /Everyone starts with this one/);
+  assert.match(about(open, true), /3\/3/);
+  assert.match(about(locked, true), /Don&#39;t <span class="prog">1\/3/);
+  assert.doesNotMatch(about(locked, false), /1\/3/);
+  assert.match(about(locked, false), /Log in/);
+  assert.doesNotMatch(about(locked, true), /Log in/);
+});
+
+test('an achievement says what it unlocked, and the list marks the ones you have', () => {
+  assert.equal(earnedToast({ title: 'Cannonball', skin: 'cannonball' }), '<b>Achievement: Cannonball</b><br>Unlocked the Cannonball dice');
+  assert.equal(earnedToast({ title: 'Midas touch', mat: 'gold' }), '<b>Achievement: Midas touch</b><br>Unlocked the Solid Gold mat');
+  const html = achievementList([EARNED, NOT_YET]);
+  assert.match(html, /class="got"><b>One/);
+  assert.match(html, /class=""><b>Two/);
 });

@@ -213,6 +213,10 @@ def test_website2_stats_count_a_round_as_it_ends(browser: Browser):
     joe.page.wait_for_selector("#lobby:not([hidden])")
     after = stats()
     assert (after["Rounds played"], after["Pool jumps"], after["Rolls"]) == ("1", "1", "5")
+    joe.page.click("#bStats")
+    joe.page.wait_for_selector(".unlock")
+    cannonball = joe.page.locator(".unlock li", has_text="Cannonball").inner_text()
+    assert "Roll six 6s 3 times" in cannonball and "1/3" in cannonball
 
 
 def test_website2_looking_at_stats_keeps_the_game_you_can_resume(browser: Browser):
@@ -410,9 +414,86 @@ def looks(p: Player):
     )
 
 
-def test_website2_everyone_sees_the_dice_and_mat_you_pick(browser: Browser):
-    joe = Player(browser, "AVERAGE_JOE")
+def logged_in(browser: Browser, name: str, account: str, size=(420, 860)):
+    """A player logged in to the app as this account. The local server takes any name for one, and has given
+    "everything" every achievement."""
+    if not os.environ.get("DD_URL"):
+        pytest.skip("only the local server takes a made-up login")
+    script = APP.replace("token: {}", f"token: {{ idToken: '{account}' }}")
+    return Player(browser, name, size=size, script=script)
+
+
+def test_website2_a_browser_player_only_has_the_starters(browser: Browser):
+    # Picked before looks were locked
+    saved = """if (!localStorage.getItem('dd2-profile')) localStorage.setItem('dd2-profile',
+        JSON.stringify({ name: 'JOE', skins: ['chrome', 'ivory'], mat: 'tide' }));"""
+    joe = Player(browser, "AVERAGE_JOE", script=saved)
     pete = Player(browser, "AVERAGE_PETE")
+    pete.join(joe.host())
+    for p in (joe, pete):
+        p.wait("d.view.game.players.length === 2")
+        assert looks(p)["AVERAGE_JOE"] == ["ivory", "ivory", "classic", "classic"]
+
+    joe.page.click("#bMenu")
+    assert joe.page.inner_text("#mLook") == "Unlocks"
+    assert joe.page.is_visible("#mLook .lk"), "a padlock: nothing can be earned here"
+    joe.page.click("#mLook")
+    joe.page.wait_for_selector("#lookGrid button")
+    assert joe.page.locator("#lookGrid button:not(.locked)").count() == 1
+    assert joe.page.locator("#lookGrid [data-pick=splash], #lookGrid [data-pick=ion]").count() == 0
+    info, grid = (joe.page.locator(s) for s in ("#lookInfo", "#lookGrid"))
+    top = grid.evaluate("(e) => e.offsetTop")
+    joe.page.click("#lookGrid [data-pick=firingsquad]")
+    assert "every one of you throws a perfect throw" in info.inner_text()
+    assert "Log in on the app" in info.inner_text()
+    assert info.evaluate("(e) => e.scrollHeight <= e.clientHeight"), "it fits in the room kept for it"
+    joe.page.click("[data-tab=mat]")
+    joe.page.click("#lookGrid [data-pick=gold]")
+    assert "Become Mr Eleven 50 times" in info.inner_text()
+    assert grid.evaluate("(e) => e.offsetTop") == top, "nothing moves"
+    assert joe.page.get_attribute("#lookGrid [data-pick=classic]", "aria-pressed") == "true"
+
+
+def test_website2_an_unlock_pops_up_once_the_dice_stop(browser: Browser):
+    pool, joe = logged_in(browser, "POOL", "unlock-test"), Player(browser, "AVERAGE_JOE")
+    joe.join(pool.host())
+    pool.wait("d.view.game.players.length === 2")
+    pool.page.evaluate("""() => {
+        window.earned = [];
+        new MutationObserver(() => {
+            const text = document.querySelector('#toasts')?.innerText || '';
+            if (text.includes('Achievement') && !window.earned.length)
+                window.earned.push(text, window.__dd.table.isIdle());
+        }).observe(document.body, { childList: true, subtree: true });
+    }""")
+    for n in (1, 2, 3):
+        assert pool.dd("window.earned") == []
+        joe.start_round()
+        for p in (pool, joe):
+            p.wait(f"d.view.game.roundId === {n}")
+            p.roll_until_done()
+        for p in (pool, joe):
+            p.wait("d.view.game.roundFinished && d.table.isIdle()")
+    pool.page.wait_for_function("window.earned.length")
+    text, still = pool.dd("window.earned")
+    assert "Achievement: Cannonball" in text and "Unlocked the Cannonball dice" in text
+    assert still, "after you can see what did it"
+    assert joe.page.locator("#toasts", has_text="Achievement").count() == 0, "only you're told"
+
+    pool.wait("!document.querySelector('#ann')")
+    pool.page.click("#bMenu")
+    assert pool.page.locator("#mLook .lk").count() == 0
+    pool.page.click("#mLook")
+    pool.page.click("#lookGrid [data-pick=cannonball]")
+    pool.page.click("#lookGrid [data-pick=abyss]")
+    assert "3/10" in pool.page.inner_text("#lookInfo")
+    assert pool.page.get_attribute("#lookGrid [data-pick=cannonball]", "aria-pressed") == "true", "abyss is locked"
+    joe.wait("d.view.game.players.some((p) => p.skins[0] === 'cannonball')")
+
+
+def test_website2_everyone_sees_the_dice_and_mat_you_pick(browser: Browser):
+    joe = logged_in(browser, "AVERAGE_JOE", "everything")
+    pete = logged_in(browser, "AVERAGE_PETE", "everything")
 
     # In the lobby: a skin for each die, and a mat
     joe.page.click("#bLook")

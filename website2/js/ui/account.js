@@ -33,17 +33,25 @@ export function statRows(s) {
   ];
 }
 
-/** counts(): asks the game server for your counts. */
-export async function statsPanel(counts) {
+/** The achievements, and how far along you are with each. */
+export function achievementList(achievements) {
+  const row = (a) => `<li class="${a.have >= a.need ? 'got' : ''}"><b>${esc(a.title)}</b><span class="prog">${a.have}/${a.need}</span><br>${esc(a.how)}</li>`;
+  return `<ul class="unlock">${achievements.map(row).join('')}</ul>`;
+}
+
+/** progress(): asks the game server for your { counts, achievements }. */
+export async function statsPanel(progress) {
   modal('<h2>Your stats</h2><p class="small" id="stLoading">Loading...</p><div id="stBody"></div>');
-  let rows = null;
-  try { rows = statRows(await counts()); } catch { /* shown below */ }
+  let got = null;
+  try { got = await progress(); } catch { /* shown below */ }
+  const rows = statRows(got?.counts);
   const body = $('#stBody');
   if (!body) return;   // closed while loading
   $('#stLoading').remove();
   body.innerHTML = rows
     ? `<table class="stats"><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v))}</td></tr>`).join('')}</tbody></table>
-       <p class="small">Every round you've played logged in, with at least 2 players.</p>`
+       <p class="small">Every round you've played logged in, with at least 2 players.</p>
+       <h3>Achievements</h3>${achievementList(got.achievements || [])}`
     : '<p>Your stats couldn\'t be loaded. Try again in a bit.</p>';
 }
 
@@ -55,8 +63,8 @@ export function serverChoice(servers) {
   return `<div class="server"><span>Server</span><div class="tabs">${buttons}</div></div>`;
 }
 
-/** The "logged in as" box on the lobby card. Dice & mat moves into it, next to your stats. */
-export async function showAccount(host, counts) {
+/** The "logged in as" box on the lobby card. Unlocks moves into it, next to your stats. */
+export async function showAccount(host, progress) {
   const box = $('#acctBox');
   const account = await host.account();
   if (!account?.email) return;
@@ -66,7 +74,7 @@ export async function showAccount(host, counts) {
   box.hidden = false;
   $('#bStats').after($('#bLook'));
   $('#lookRow').hidden = true;
-  $('#bStats').onclick = () => statsPanel(counts);
+  $('#bStats').onclick = () => statsPanel(progress);
   $('#bLogOut').onclick = () => host.logOut().catch(() => {});
   for (const b of box.querySelectorAll('[data-server]')) {
     b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') host.useServer(b.dataset.server).catch(() => {}); };

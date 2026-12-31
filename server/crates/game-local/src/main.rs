@@ -24,6 +24,8 @@ use axum::routing::{get, put};
 use futures_util::{SinkExt, StreamExt};
 use game_core::account::TrustEveryone;
 use game_core::memory::MemoryStore;
+use game_core::progress::Total;
+use game_core::progress::achievements::ACHIEVEMENTS;
 use game_core::services::bugs::{BugReports, MAX_BYTES};
 use game_core::store::{ClientNotifier, EventPublisher};
 use game_core::{Config, Request, Router, Services};
@@ -121,8 +123,10 @@ async fn main() {
 
     let connections: Connections = Arc::default();
     let (timeouts_tx, mut timeouts_rx) = mpsc::unbounded_channel::<String>();
+    let store = Arc::new(MemoryStore::new());
+    store.put_total("everything", everything());
     let mut services = Services::new(
-        Arc::new(MemoryStore::new()),
+        store,
         Arc::new(LocalNotifier {
             connections: connections.clone(),
         }),
@@ -131,7 +135,7 @@ async fn main() {
         }),
         config.clone(),
     );
-    // Any idToken is an account, so stats can be tried without Cognito
+    // Any idToken is an account, so stats can be tried without Cognito. `everything` has every achievement.
     services.accounts = Arc::new(TrustEveryone);
     services.bugs = Arc::new(LocalBugReports);
     let router = Router::new(services);
@@ -183,6 +187,19 @@ async fn main() {
         .await
         .expect("port in use?");
     axum::serve(listener, app).await.unwrap();
+}
+
+/// Counts enough to have earned every achievement.
+fn everything() -> Total {
+    let mut total = Total::default();
+    for a in ACHIEVEMENTS {
+        for counter in a.counters {
+            let count = total.progress.counts.entry(counter.to_string());
+            let count = count.or_default();
+            *count = a.need.max(*count);
+        }
+    }
+    total
 }
 
 /// The website's generated config, with the websocket pointed here instead of at API Gateway.

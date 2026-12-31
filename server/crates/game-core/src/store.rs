@@ -50,6 +50,8 @@ pub enum WriteOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AfterCommit {
     NotifyGameState(GameState),
+    /// The game's state, with the throw that changed it.
+    NotifyThrow(GameState, Value),
     Notify {
         connection_ids: Vec<String>,
         message: Value,

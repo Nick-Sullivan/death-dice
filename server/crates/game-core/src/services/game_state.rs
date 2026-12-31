@@ -4,7 +4,7 @@ use game_physics::codec::{decode_rest, encode_frames, encode_rest};
 use game_physics::{Aim, HZ, Inputs, Still, throw_dice};
 use serde_json::{Map, Value, json};
 
-use super::{Services, notify_connections, notify_game_state, notify_game_state_with, with_retry};
+use super::{Services, notify_connections, notify_game_state, with_retry};
 use crate::error::{GameError, Result};
 use crate::models::{
     ConnectionStatus, Dice, GameAction, GameState, Look, Player, Roll, RollResultNote,
@@ -479,15 +479,15 @@ fn throw(game_id: &str, round_id: i64, player: &mut Player, roll: &Roll, inputs:
 }
 
 pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) -> Result<()> {
-    let changed = with_retry(|| async {
+    with_retry(|| async {
         let (session_id, mut game) = session_game(services, session_id).await?;
         let before = GameWrite::from(&game);
         let is_mr_eleven = game.mr_eleven == session_id;
         let Some(player) = game.players.iter_mut().find(|p| p.id == session_id) else {
-            return Ok(None); // spectators can't roll
+            return Ok(()); // spectators can't roll
         };
         if player.finished {
-            return Ok(None);
+            return Ok(());
         }
 
         let mut new_roll = rules::decide_dice_values(
@@ -518,15 +518,10 @@ pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) ->
 
         let mut tx = Transaction::new();
         tx.put_game_and_round(&before, &mut game);
-        services.commit(tx).await?;
-        Ok(Some((game, thrown)))
+        tx.then(AfterCommit::NotifyThrow(game, thrown));
+        services.commit(tx).await
     })
-    .await?;
-
-    if let Some((game, thrown)) = changed {
-        notify_game_state_with(services, &game, Some(thrown)).await?;
-    }
-    Ok(())
+    .await
 }
 
 /// Changes the game this session is in and tells everyone. `change` returns whether it changed anything;

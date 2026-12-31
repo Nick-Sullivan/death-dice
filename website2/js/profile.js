@@ -1,14 +1,10 @@
 // You, on this device: your name, your dice and mat, and whether sound and shake to roll are on. Kept in localStorage.
-// (Achievements, and the skins and mats they unlock, come in a later batch: until then everyone can pick any
-// of them but the secret one.)
+// The server swaps a skin or mat you haven't unlocked for the starter (ivory, classic).
 
 import { SKINS } from './lib/dice3d.js';
 import { MATS, matOf } from './lib/mats.js';
 
 const KEY = 'dd2-profile';
-
-export const pickableSkins = () => SKINS.filter((s) => !s.hidden);
-export const pickableMats = () => MATS;
 
 /** Names the server refuses, and that would pass for Mr Eleven. */
 export function nameProblem(name) {
@@ -26,12 +22,12 @@ function load() {
 
 export const profile = (() => {
   const saved = load();
-  const ok = (id) => pickableSkins().some((s) => s.id === id);
+  const ok = (id) => SKINS.some((s) => s.id === id);
   const skins = Array.isArray(saved.skins) && saved.skins.length === 2 && saved.skins.every(ok) ? saved.skins : ['ivory', 'ivory'];
   return {
     name: typeof saved.name === 'string' ? saved.name : '',
     skins,
-    mat: pickableMats().some((m) => m.id === saved.mat) ? saved.mat : matOf().id,
+    mat: MATS.some((m) => m.id === saved.mat) ? saved.mat : matOf().id,
     sound: saved.sound !== false,
     shake: saved.shake !== false,
   };

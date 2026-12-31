@@ -2,6 +2,7 @@
 
 import { esc } from './dom.js';
 import { modal, closeLayer } from './overlays.js';
+import { unlocksLabel } from './unlocks.js';
 import { qrcode } from '../../vendor/qrcode.js';
 
 export function inviteLink(code) { return `${location.origin}${location.pathname}?join=${code}`; }
@@ -68,7 +69,7 @@ export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onSha
     <div class="menugrid"><button class="btn alt" id="mScores">Scores</button>
     <button class="btn alt" id="mSound">Sound: ${soundOn ? 'on' : 'off'}</button>
     ${shakeOn === null ? '' : `<button class="btn alt" id="mShake">Shake: ${shakeOn ? 'on' : 'off'}</button>`}
-    <button class="btn alt" id="mLook">Dice &amp; mat</button>
+    <button class="btn alt" id="mLook">${unlocksLabel()}</button>
     <button class="btn alt" id="mName">Change name</button>
     <button class="btn alt" id="mRules">Rules</button>
     <button class="btn alt" id="mBug">Report bug</button></div>

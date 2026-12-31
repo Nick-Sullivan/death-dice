@@ -3,7 +3,7 @@
 use chrono::Utc;
 use serde_json::{Map, Value, json};
 
-use super::{Services, game_state, notify_connections, with_retry};
+use super::{Services, game_state, notify_connections, unlocks, with_retry};
 use crate::error::{GameError, Result};
 use crate::models::{Look, SessionAction, SessionItem, public_player_id};
 use crate::store::Transaction;
@@ -24,7 +24,8 @@ pub fn is_valid_nickname(name: &str) -> bool {
         && !name.contains(['<', '>']) // no HTML tags; clients must still escape
 }
 
-/// Their name (and account and look) from now on, in the game they're in too.
+/// Their name (and account and look) from now on, in the game they're in too. The reply has the look they
+/// got: anything they haven't unlocked becomes the starter.
 pub async fn set_nickname(
     services: &Services,
     session_id: &str,
@@ -46,6 +47,10 @@ pub async fn set_nickname(
         return Ok(());
     }
 
+    let look = match look {
+        Some(look) => Some(unlocks::allowed(services, account_id.as_deref(), look).await),
+        None => None,
+    };
     let session = with_retry(|| async {
         let mut session = services.store.get_session(session_id).await?;
         // They dropped while this was on its way. Saving it would cancel their disconnect timeout.
@@ -70,7 +75,15 @@ pub async fn set_nickname(
         return Ok(());
     };
 
-    let data = json!({"nickname": session.nickname, "playerId": public_player_id(&session.id)});
+    let mut data = json!({
+        "nickname": session.nickname,
+        "playerId": public_player_id(&session.id),
+        "loggedIn": session.account_id.is_some(),
+    });
+    if let Some(look) = &session.look {
+        data["skins"] = json!(look.skins);
+        data["mat"] = json!(look.mat);
+    }
     let to = [session.connection_id];
     notify_connections(services, &to, "setNickname", Some(data), None, None).await;
     Ok(())
@@ -85,7 +98,8 @@ pub fn look_in(data: &Map<String, Value>) -> Option<Look> {
     Look::new([a.as_str()?, b.as_str()?], data.get("mat")?.as_str()?)
 }
 
-/// New dice or a new mat: kept for the next game, and shown to everyone in this one.
+/// New dice or a new mat: kept for the next game, and shown to everyone in this one. Anything they haven't
+/// unlocked becomes the starter.
 pub async fn set_look(services: &Services, session_id: &str, look: Look) -> Result<()> {
     with_retry(|| async {
         let mut session = services.store.get_session(session_id).await?;
@@ -93,12 +107,13 @@ pub async fn set_look(services: &Services, session_id: &str, look: Look) -> Resu
         if session.modified_action == SessionAction::PendingTimeout {
             return Ok(());
         }
+        let look = unlocks::allowed(services, session.account_id.as_deref(), look.clone()).await;
         let mut tx = Transaction::new();
         if let Some(game_id) = session.game_id.as_deref().filter(|g| !g.is_empty()) {
             game_state::change_look(services, session_id, game_id, &look, &mut tx).await?;
         }
         if session.look.as_ref() != Some(&look) {
-            session.look = Some(look.clone());
+            session.look = Some(look);
             session.modified_action = SessionAction::SetLook;
             tx.put_session(&mut session);
         }

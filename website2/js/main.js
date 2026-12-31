@@ -25,7 +25,7 @@ import { Labels } from './ui/labels.js';
 import { RollButton } from './ui/roll-button.js';
 import { Lobby } from './ui/lobby.js';
 import { invitePanel, scoresPanel, menuPanel } from './ui/panels.js';
-import { lookPanel } from './ui/look.js';
+import { unlocksPanel, unlocksLabel, earnedToast } from './ui/unlocks.js';
 import { namePanel } from './ui/name.js';
 import { bugPanel } from './ui/bug.js';
 import { takePicture } from './ui/picture.js';
@@ -83,6 +83,11 @@ net.on('message', (m) => {
     else if (ev.t === 'state') onState(ev);
     else if (ev.t === 'roundEnd') onRoundEnd(ev);
   }
+});
+net.on('message', (m) => {
+  if (m.action !== 'unlocked' || !playing) return;
+  // (not before you can see the dice that did it)
+  settle(() => { for (const a of m.data?.achievements || []) toast(earnedToast(a)); });
 });
 net.on('lost', () => reconnect());
 
@@ -347,14 +352,25 @@ const lobby = new Lobby({ onHost: () => play(''), onJoin: (code) => play(code), 
 /** A game a closed tab can go back to: the server keeps its player for a minute after it drops. */
 const resumable = () => { const last = net.last; return last?.code && Date.now() - last.at < 90e3 ? last : null; };
 
+/** Tells the server your name and look. It answers with the look you got: starters in place of any you haven't
+ *  unlocked. */
+async function introduce(name) {
+  const sent = myLook();
+  const { data } = await net.request('setNickname', await nicknameData(app, name, sent)).catch((e) => {
+    throw new Error(e.message === 'Invalid nickname' ? "That name won't work. Try another." : e.message);
+  });
+  if (app.inApp && !data?.loggedIn) return;   // (the app couldn't get a token: they're still unlocked)
+  const now = myLook(), changed = now.mat !== sent.mat || now.skins.join() !== sent.skins.join();
+  if (!data?.skins || changed) return;
+  profile.skins = data.skins; profile.mat = data.mat; saveProfile();
+}
+
 /** Host (no code) or join (a code). The gameState that follows takes you in. */
 async function play(code) {
   lobby.busy(true, code ? 'Joining...' : 'Setting up your table...');
   try {
     await net.connect();
-    await net.request('setNickname', await nicknameData(app, profile.name, myLook())).catch((e) => {
-      throw new Error(e.message === 'Invalid nickname' ? "That name won't work. Try another." : e.message);
-    });
+    await introduce(profile.name);
     const joining = code ? net.request('joinGame', { gameId: code }) : net.request('createGame', undefined, 'joinGame');
     await joining.catch((e) => { 
       if (!/^Unable to join game/.test(e.message)) throw e;
@@ -412,7 +428,7 @@ async function reconnect() {
   reconnecting = false;
   if (!ok || !playing) return;
   try {
-    await net.request('setNickname', await nicknameData(app, profile.name, myLook()));
+    await introduce(profile.name);
     await net.request('joinGame', { gameId: view?.game.code || net.last?.code });
     net.send('setLook', myLook());   // (picked while the connection was down)
     toast('<b>Reconnected</b>');
@@ -441,10 +457,10 @@ async function withServer(fn) {
 }
 
 // ---------- Your stats ----------
-/** Your account's counts. */
-const myCounts = () => withServer(async (via) => {
+/** Your account's counts and achievements. */
+const myProgress = () => withServer(async (via) => {
   const idToken = await app.token();
-  return (await via.request('getProgress', idToken ? { idToken } : {})).data.counts;
+  return (await via.request('getProgress', idToken ? { idToken } : {})).data;
 });
 
 // ---------- Reporting a bug ----------
@@ -461,16 +477,17 @@ function reportBug() {
   });
 }
 
-// ---------- Your dice and mat ----------
+// ---------- Unlocks: your dice and mat ----------
 let lookTimer = 0;
 function pickLook() {
-  lookPanel(() => {
+  unlocksPanel(myProgress, () => {
     saveProfile();
     // One message once you stop tapping: two sent close together could be handled in the wrong order
     clearTimeout(lookTimer);
     lookTimer = setTimeout(() => { if (playing) net.send('setLook', myLook()); }, 400);
   });
 }
+$('#bLook').innerHTML = unlocksLabel();
 $('#bLook').onclick = pickLook;
 
 // ---------- Your name ----------
@@ -478,9 +495,7 @@ function changeName() {
   namePanel({
     eleven: view?.game.mrEleven === me(),
     async onSave(name) {
-      await net.request('setNickname', await nicknameData(app, name, myLook())).catch((e) => {
-        throw new Error(e.message === 'Invalid nickname' ? "That name won't work. Try another." : e.message);
-      });
+      await introduce(name);
       profile.name = name; saveProfile();
       toast(`<b>You're now ${esc(name)}.</b>`);
     },
@@ -523,7 +538,7 @@ document.fonts?.load('16px "Press Start 2P"').then(() => table.redrawNames()).ca
 if (!serverUrl()) lobby.show("Can't find the game server (js/terraform.js is missing).");
 else {
   lobby.show('', resumable());
-  showAccount(app, myCounts);
+  showAccount(app, myProgress);
   // this tab was already in a game (a reload): straight back in
   if (net.sessionId) net.connect().catch(() => {});
 }

@@ -5,6 +5,7 @@
 //!   http://localhost:8080/deathdice/   the pixel-art client (`website2/`), likewise
 //!
 //! Environment: PORT (8080), WEBSITE_DIR (website), WEBSITE2_DIR (website2), RIGGED_DICE_ENABLED (false), DISCONNECT_TIMEOUT (60 seconds),
+//! BUG_REPORTS_DIR (.bug-reports/local): where bug reports are saved,
 //! LATENCY_MS (0): a pause before each message is handled, to feel like a real network (API Gateway adds ~100ms+).
 
 use std::collections::HashMap;
@@ -14,13 +15,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use axum::extract::State;
+use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::http::{HeaderMap, header};
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
-use axum::routing::get;
+use axum::routing::{get, put};
 use futures_util::{SinkExt, StreamExt};
+use game_core::account::TrustEveryone;
 use game_core::memory::MemoryStore;
+use game_core::services::bugs::{BugReports, MAX_BYTES};
 use game_core::store::{ClientNotifier, EventPublisher};
 use game_core::{Config, Request, Router, Services};
 use serde_json::Value;
@@ -72,11 +76,22 @@ impl EventPublisher for LocalPublisher {
     }
 }
 
+/// Stands in for S3: the page uploads to this server.
+struct LocalBugReports;
+
+#[async_trait]
+impl BugReports for LocalBugReports {
+    async fn upload_url(&self, name: &str, _bytes: i64) -> game_core::Result<String> {
+        Ok(format!("/bug-reports/{name}"))
+    }
+}
+
 #[derive(Clone)]
 struct AppState {
     router: Router,
     connections: Connections,
     website: PathBuf,
+    bug_reports: PathBuf,
     latency: Duration,
 }
 
@@ -106,7 +121,7 @@ async fn main() {
 
     let connections: Connections = Arc::default();
     let (timeouts_tx, mut timeouts_rx) = mpsc::unbounded_channel::<String>();
-    let services = Services::new(
+    let mut services = Services::new(
         Arc::new(MemoryStore::new()),
         Arc::new(LocalNotifier {
             connections: connections.clone(),
@@ -116,6 +131,9 @@ async fn main() {
         }),
         config.clone(),
     );
+    // Any idToken is an account, so stats can be tried without Cognito
+    services.accounts = Arc::new(TrustEveryone);
+    services.bugs = Arc::new(LocalBugReports);
     let router = Router::new(services);
 
     // The delayed SQS queue: check each disconnected session once its grace period is over.
@@ -138,6 +156,7 @@ async fn main() {
         router,
         connections,
         website: website.clone(),
+        bug_reports: env_or("BUG_REPORTS_DIR", PathBuf::from(".bug-reports/local")),
         latency,
     };
     let app = axum::Router::new()
@@ -145,6 +164,10 @@ async fn main() {
         .route("/js/terraform.js", get(terraform_js))
         // The same paths as on 100percentofthetimehotspaghetti.com
         .route("/deathdice/js/terraform.js", get(terraform_js))
+        .route(
+            "/bug-reports/{name}",
+            put(save_bug_report).layer(DefaultBodyLimit::max(MAX_BYTES as usize)),
+        )
         .nest_service("/deathdice", ServeDir::new(&website2))
         .fallback_service(ServeDir::new(&website))
         .with_state(state);
@@ -195,6 +218,29 @@ async fn terraform_js(State(state): State<AppState>, headers: HeaderMap) -> impl
         [(header::CONTENT_TYPE, "application/javascript")],
         lines.join("\n") + "\n",
     )
+}
+
+async fn save_bug_report(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    report: Bytes,
+) -> StatusCode {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    if !name
+        .strip_suffix(".json")
+        .is_some_and(|n| n.chars().all(plain))
+    {
+        return StatusCode::BAD_REQUEST;
+    }
+    let saved = std::fs::create_dir_all(&state.bug_reports)
+        .and_then(|()| std::fs::write(state.bug_reports.join(&name), &report));
+    match saved {
+        Ok(()) => StatusCode::OK,
+        Err(e) => {
+            tracing::error!(%e, "couldn't save the bug report");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    }
 }
 
 async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> impl IntoResponse {

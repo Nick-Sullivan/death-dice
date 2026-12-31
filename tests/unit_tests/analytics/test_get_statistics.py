@@ -1,3 +1,4 @@
+import json
 from unittest.mock import MagicMock, patch
 
 import get_statistics
@@ -8,26 +9,28 @@ def event(claims=None, body='{"account_id": "someone-else"}'):
     return {'body': body, 'requestContext': context}
 
 
-def cached(*values):
-    return {'Items': [{'value': {'S': v}} for v in values]}
+def ask(boto3, monkeypatch, found):
+    monkeypatch.setenv('STATS_TABLE_NAME', 'Stats')
+    client = MagicMock()
+    client.get_item.return_value = found
+    boto3.Session.return_value.client.return_value = client
+    return client, get_statistics.get_statistics(event(claims={'sub': 'me'}), None)
 
 
 @patch('get_statistics.boto3')
-def test_reads_the_token_account_not_the_body(boto3, monkeypatch):
-    monkeypatch.setenv('RESULT_CACHE_TABLE_NAME', 'Cache')
-    client = MagicMock()
-    client.query.return_value = cached(
-        '{"account_id": "me", "date_id": "2026-12-01", "rounds_played": "3"}',
-        '{"account_id": "me", "date_id": "2026-12-02", "rounds_played": "4"}',
-    )
-    boto3.Session.return_value.client.return_value = client
+def test_reads_the_token_accounts_total_not_the_bodys(boto3, monkeypatch):
+    # As game-core's Total is saved
+    total = {'latest_processed_date': '2026-12-01', 'progress': {'counts': {'rounds_played': 7}, 'win_run': 2}}
+    client, response = ask(boto3, monkeypatch, {'Item': {'value': {'S': json.dumps(total)}}})
+    assert response == {'statusCode': 200, 'body': '{"rounds_played": 7}'}
+    kwargs = client.get_item.call_args.kwargs
+    assert kwargs == {'TableName': 'Stats', 'Key': {'account_id': {'S': 'me'}, 'sk': {'S': 'total'}}}
 
-    response = get_statistics.get_statistics(event(claims={'sub': 'me'}), None)
 
-    assert response['statusCode'] == 200
-    assert response['body'] == '{"rounds_played": 7}'
-    kwargs = client.query.call_args.kwargs
-    assert kwargs['ExpressionAttributeValues'] == {':account_id': {'S': 'me'}}
+@patch('get_statistics.boto3')
+def test_an_account_without_a_total_has_no_counts(boto3, monkeypatch):
+    _, response = ask(boto3, monkeypatch, {})
+    assert response == {'statusCode': 200, 'body': '{}'}
 
 
 @patch('get_statistics.boto3')

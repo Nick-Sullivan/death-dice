@@ -10,6 +10,7 @@ use crate::models::{
     ConnectionStatus, Dice, GameAction, GameState, Look, Player, Roll, RollResultNote,
     SessionAction, Spectator, public_player_id,
 };
+use crate::progress::GameWrite;
 use crate::rules;
 use crate::store::{AfterCommit, Transaction};
 use crate::timing;
@@ -156,6 +157,7 @@ pub async fn leave_game(
     let Some(mut game) = game_with(services, session_id, game_id).await? else {
         return Ok(());
     };
+    let before = GameWrite::from(&game);
     game.modified_action = GameAction::LeaveGame;
     game.modified_by = session_id.to_string();
 
@@ -174,7 +176,7 @@ pub async fn leave_game(
         }
     }
 
-    tx.put_game(&mut game);
+    tx.put_game_and_round(&before, &mut game);
     tx.then(AfterCommit::NotifyGameState(game));
     Ok(())
 }
@@ -479,6 +481,7 @@ fn throw(game_id: &str, round_id: i64, player: &mut Player, roll: &Roll, inputs:
 pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) -> Result<()> {
     let changed = with_retry(|| async {
         let (session_id, mut game) = session_game(services, session_id).await?;
+        let before = GameWrite::from(&game);
         let is_mr_eleven = game.mr_eleven == session_id;
         let Some(player) = game.players.iter_mut().find(|p| p.id == session_id) else {
             return Ok(None); // spectators can't roll
@@ -487,7 +490,7 @@ pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) ->
             return Ok(None);
         }
 
-        let new_roll = rules::decide_dice_values(
+        let mut new_roll = rules::decide_dice_values(
             &player.rolls,
             player.win_counter,
             player.nickname.as_deref(),
@@ -495,6 +498,7 @@ pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) ->
             &*services.pick,
         )?;
         let thrown = throw(&game.id, game.round_id, player, &new_roll, &inputs);
+        new_roll.perfect = inputs.perfect;
         player.rolls.push(new_roll);
         let result = rules::calculate_individual_result(&player.rolls, is_mr_eleven);
         player.finished = result.turn_finished;
@@ -513,7 +517,7 @@ pub async fn roll_dice(services: &Services, session_id: &str, inputs: Inputs) ->
         }
 
         let mut tx = Transaction::new();
-        tx.put_game(&mut game);
+        tx.put_game_and_round(&before, &mut game);
         services.commit(tx).await?;
         Ok(Some((game, thrown)))
     })
@@ -541,13 +545,14 @@ async fn change_game(
         let Some(mut game) = game_with(services, session_id, &game_id).await? else {
             return Ok(());
         };
+        let before = GameWrite::from(&game);
         if !change(&mut game)? {
             return Ok(());
         }
         game.modified_action = action;
         game.modified_by = session_id.to_string();
         let mut tx = Transaction::new();
-        tx.put_game(&mut game);
+        tx.put_game_and_round(&before, &mut game);
         tx.then(AfterCommit::NotifyGameState(game));
         services.commit(tx).await
     })

@@ -14,6 +14,8 @@ import { DIE_BUTTONS, BEER_MUG, skinButton, blueButton, randomFaces } from './li
 import { skinOf } from './lib/dice3d.js';
 import { serverUrl } from './config.js';
 import { ServerNet } from './net.js';
+import { Log } from './log.js';
+import { sendReport } from './bugs.js';
 import { ServerGame, total } from './game.js';
 import { RESULTS, BIG, INSTANT, label, elevenLine } from './outcomes.js';
 import { profile, saveProfile, myLook } from './profile.js';
@@ -25,10 +27,14 @@ import { Lobby } from './ui/lobby.js';
 import { invitePanel, scoresPanel, menuPanel } from './ui/panels.js';
 import { lookPanel } from './ui/look.js';
 import { namePanel } from './ui/name.js';
+import { bugPanel } from './ui/bug.js';
+import { takePicture } from './ui/picture.js';
 import { app, nicknameData } from './app.js';
 import { showAccount } from './ui/account.js';
 
 document.documentElement.classList.toggle('in-app', app.inApp);
+const log = new Log();
+log.watchPage();
 
 // ---------- Sound, the table and the server ----------
 const NEW_ROUND_SOUNDS = [
@@ -46,6 +52,7 @@ sound.on = profile.sound;
 const table = new Table($('#table'), { onHit: (strength, mine) => sound.hit(strength, mine) });
 const labels = new Labels(table, $('#labels'));
 const net = new ServerNet(serverUrl());
+log.watchNet(net);
 
 /** Where this page is: in the lobby, or in a game. */
 let playing = false, leaving = false, reconnecting = false;
@@ -423,6 +430,37 @@ async function requestWake() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ }
 }
 
+/** Runs fn(connection) on the page's connection, or on one of its own while that's closed: opening the page's
+ *  in the lobby would start a session, and forget the game you could still resume. */
+async function withServer(fn) {
+  const own = net.open ? null : new ServerNet(serverUrl(), { tab: null, storage: null });
+  try {
+    if (own) await own.connect();
+    return await fn(own || net);
+  } finally { own?.leave(); }
+}
+
+// ---------- Your stats ----------
+/** Your account's counts. */
+const myCounts = () => withServer(async (via) => {
+  const idToken = await app.token();
+  return (await via.request('getProgress', idToken ? { idToken } : {})).data.counts;
+});
+
+// ---------- Reporting a bug ----------
+function reportBug() {
+  // As it is now, not when they've finished typing
+  const now = {
+    at: new Date().toISOString(), player: me(), url: location.href, browser: navigator.userAgent, inApp: app.inApp,
+    screen: { width: innerWidth, height: innerHeight, pixelRatio: devicePixelRatio },
+    profile: { ...profile }, view: structuredClone(view), table: { order: table.order, insets: table.insets, pix: table.pix }, log: log.read(),
+  };
+  bugPanel({
+    picture: takePicture(table),
+    onSend: (message, picture) => withServer((via) => sendReport(via, { message, ...now, picture })),
+  });
+}
+
 // ---------- Your dice and mat ----------
 let lookTimer = 0;
 function pickLook() {
@@ -457,7 +495,7 @@ $('#bMenu').onclick = () => {
     game: view.game, me: me(), onScores: () => { if (view) scoresPanel(view); }, soundOn: sound.on,
     onSound: () => { sound.on = !sound.on; profile.sound = sound.on; saveProfile(); },
     shakeOn: shake.supported ? shake.on : null, onShake: toggleShake,
-    onLook: pickLook, onName: changeName,
+    onLook: pickLook, onName: changeName, onBug: reportBug,
     onKick: (playerId) => net.send('kick', { playerId }), onSubOut: subOut,
     onLeave: () => leaveGame(),
   });
@@ -485,7 +523,7 @@ document.fonts?.load('16px "Press Start 2P"').then(() => table.redrawNames()).ca
 if (!serverUrl()) lobby.show("Can't find the game server (js/terraform.js is missing).");
 else {
   lobby.show('', resumable());
-  showAccount(app);
+  showAccount(app, myCounts);
   // this tab was already in a game (a reload): straight back in
   if (net.sessionId) net.connect().catch(() => {});
 }

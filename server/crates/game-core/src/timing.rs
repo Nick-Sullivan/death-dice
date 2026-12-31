@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::error::Result;
 use crate::models::{GameState, SessionItem, WebsocketConnectionItem};
+use crate::progress::Stats;
 use crate::store::{ClientNotifier, Store, WriteOp};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -92,6 +93,9 @@ impl Store for TimedStore {
     }
     async fn get_connection(&self, connection_id: &str) -> Result<WebsocketConnectionItem> {
         self.time(self.0.get_connection(connection_id)).await
+    }
+    async fn get_stats(&self, account_id: &str) -> Result<Stats> {
+        self.time(self.0.get_stats(account_id)).await
     }
     async fn new_game_id(&self) -> Result<String> {
         self.time(self.0.new_game_id()).await

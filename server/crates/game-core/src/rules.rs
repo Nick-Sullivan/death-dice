@@ -78,6 +78,7 @@ pub fn decide_dice_values(
         } else {
             vec![roll_die("D6", false, pick)]
         },
+        perfect: false,
     };
 
     if win_counter >= 3 && prev_rolls.is_empty() {

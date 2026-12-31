@@ -1,6 +1,5 @@
 import json
 import os
-from collections import defaultdict
 
 import boto3
 
@@ -18,28 +17,16 @@ def get_statistics(event, context):
         # Only reachable if the authorizer is missing: API Gateway rejects unauthenticated calls first
         return {'statusCode': 401, 'body': json.dumps({'error': 'not logged in'})}
 
+    # The account's total from history, which is up to three days behind. Only apps from before website2 ask
+    # for it: website2 gets live stats from the game server (getProgress).
     dynamodb = boto3.Session().client('dynamodb')
-    result = dynamodb.query(
-        TableName=os.environ['RESULT_CACHE_TABLE_NAME'],
-        KeyConditionExpression='account_id = :account_id',
-        ExpressionAttributeValues={':account_id': {'S': account_id}},
+    result = dynamodb.get_item(
+        TableName=os.environ['STATS_TABLE_NAME'],
+        Key={'account_id': {'S': account_id}, 'sk': {'S': 'total'}},
     )
-
-    stats_by_date = [json.loads(item['value']['S']) for item in result['Items']]
-    stats = sum_results(stats_by_date, ignored_keys={'account_id', 'date_id'})
+    total = json.loads(result['Item']['value']['S']) if 'Item' in result else {'progress': {'counts': {}}}
 
     return {
         'statusCode': 200,
-        'body': json.dumps(stats),
+        'body': json.dumps(total['progress']['counts']),
     }
-
-
-def sum_results(results_list, ignored_keys):
-    sum_ = defaultdict(lambda: 0)
-    for result in results_list:
-        for key, value in result.items():
-            if key in ignored_keys:
-                continue
-            sum_[key] += int(value)
-
-    return dict(sum_)

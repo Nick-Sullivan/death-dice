@@ -26,7 +26,22 @@ module "analytics_cache" {
 }
 
 
-# The cache is accessed by API
+# It's also counted into each account's stats
+
+module "stats_replay" {
+  source                       = "./../../modules/stats_replay"
+  server_folder                = "${path.root}/../../../server"
+  prefix                       = var.prefix
+  s3_arn                       = var.s3_database_history_arn
+  s3_name                      = var.s3_database_history_name
+  stats_table_arn              = var.stats_table_arn
+  stats_table_name             = var.stats_table_name
+  transform_finished_rule_arn  = var.transform_finished_rule_arn
+  transform_finished_rule_name = var.transform_finished_rule_name
+}
+
+
+# Older apps read stats by API
 
 module "analytics_api" {
   source                = "./../../modules/analytics_api"
@@ -34,6 +49,6 @@ module "analytics_api" {
   aws_account_id        = var.aws_account_id
   prefix                = var.prefix
   cognito_user_pool_arn = var.cognito_user_pool_arn
-  dynamodb_table_arn    = module.analytics_cache.dynamodb_table_arn
-  dynamodb_table_name   = module.analytics_cache.dynamodb_table_name
+  stats_table_arn       = var.stats_table_arn
+  stats_table_name      = var.stats_table_name
 }

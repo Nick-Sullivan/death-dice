@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::error::Result;
 use crate::models::{GameState, SessionItem, WebsocketConnectionItem};
+use crate::progress::{Fact, GameWrite, Stats, round_facts};
 
 /// One write in a transaction. Every write is conditional:
 /// creates need the item to be absent, puts and deletes need the version read earlier.
@@ -41,6 +42,8 @@ pub enum WriteOp {
         connection_id: String,
         expected_version: i64,
     },
+    /// A finished round, for one account's stats. Its key is the round's, so writing it again changes nothing.
+    PutRound(Fact),
 }
 
 /// Work to do only once the transaction has been written.
@@ -92,6 +95,14 @@ impl Transaction {
             item: game.clone(),
             expected_version: game.version - 1,
         });
+    }
+
+    /// `put_game` for a change that may have finished the round: also saves what the round counts for, in
+    /// the same transaction. `before` is the game as it was read.
+    pub fn put_game_and_round(&mut self, before: &GameWrite, game: &mut GameState) {
+        self.put_game(game);
+        let facts = round_facts(before, &GameWrite::from(&*game));
+        self.ops.extend(facts.into_iter().map(WriteOp::PutRound));
     }
 
     pub fn delete_game(&mut self, game: &GameState) {
@@ -166,6 +177,8 @@ pub trait Store: Send + Sync {
     async fn get_game(&self, id: &str) -> Result<GameState>;
     async fn get_session(&self, id: &str) -> Result<SessionItem>;
     async fn get_connection(&self, connection_id: &str) -> Result<WebsocketConnectionItem>;
+    /// What's saved for an account's stats. An account that has never played has nothing, not an error.
+    async fn get_stats(&self, account_id: &str) -> Result<Stats>;
     /// A random 4-letter code for a new game. It may already be taken: creating the game is
     /// conditional, so a taken code fails the transaction and `with_retry` tries a new one.
     async fn new_game_id(&self) -> Result<String>;

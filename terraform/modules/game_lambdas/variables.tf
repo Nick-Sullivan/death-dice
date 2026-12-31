@@ -59,3 +59,23 @@ variable "cognito_jwks" {
   description = "The user pool's public signing keys (its jwks.json)"
   type        = string
 }
+
+variable "stats_table_arn" {
+  description = "ARN of the DynamoDB table holding stats"
+  type        = string
+}
+
+variable "stats_table_name" {
+  description = "Name of the DynamoDB table holding stats"
+  type        = string
+}
+
+variable "bug_reports_bucket_arn" {
+  description = "ARN of the S3 bucket holding bug reports"
+  type        = string
+}
+
+variable "bug_reports_bucket_name" {
+  description = "Name of the S3 bucket holding bug reports"
+  type        = string
+}

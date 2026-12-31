@@ -20,3 +20,5 @@ angus/*
 
 .claude/settings.json
 notes-dont-commit.txt
+.screenshots/
+.bug-reports/

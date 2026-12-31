@@ -48,6 +48,18 @@ module "game_lambdas" {
   table_arn               = module.game_database.table_arn
   websocket_table_arn     = module.game_database.websocket_table_arn
   websocket_table_name    = module.game_database.websocket_table_name
+  stats_table_arn         = module.game_database.stats_table_arn
+  stats_table_name        = module.game_database.stats_table_name
+  bug_reports_bucket_arn  = module.bug_reports.bucket_arn
+  bug_reports_bucket_name = module.bug_reports.bucket_name
+}
+
+
+# Players' bug reports, uploaded by the page
+
+module "bug_reports" {
+  source = "./../../modules/bug_reports"
+  name   = "${var.prefix_lower}-bug-reports"
 }
 
 

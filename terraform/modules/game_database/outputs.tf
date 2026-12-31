@@ -22,3 +22,13 @@ output "websocket_table_name" {
   description = "Name of the DynamoDB table holding websocket connections"
   value       = aws_dynamodb_table.websocket.name
 }
+
+output "stats_table_arn" {
+  description = "ARN of the DynamoDB table holding stats"
+  value       = aws_dynamodb_table.stats.arn
+}
+
+output "stats_table_name" {
+  description = "Name of the DynamoDB table holding stats"
+  value       = aws_dynamodb_table.stats.name
+}

@@ -56,9 +56,9 @@ export function scoresPanel({ game, stats, history }) {
     <p class="small">Since you joined this game.</p>`);
 }
 
-/** The menu: the scores, sound, shake to roll, your dice and mat, your name, the rules, who's here (and kicking
+/** The menu: the scores, sound, shake to roll, your dice and mat, your name, the rules, reporting a bug, who's here (and kicking
  *  them), sitting out, and leaving. shakeOn: null on a device that can't be shaken (no button). */
-export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onShake, onLook, onName, onKick, onSubOut, onLeave }) {
+export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onShake, onLook, onName, onBug, onKick, onSubOut, onLeave }) {
   const mine = game.players.find((p) => p.id === me);
   const shown = (p) => (game.mrEleven === p.id ? 'Mr Eleven' : p.name);
   const players = game.players.map((p) => `<div class="prow"><span class="n">${esc(shown(p))}${p.id === me ? ' (you)' : ''}${p.connected === false ? ' <span class="off">offline</span>' : ''}</span>${p.id === me ? '' : `<button class="btn alt" data-kick="${esc(p.id)}" aria-label="Kick ${esc(shown(p))}">Kick</button>`}</div>`).join('');
@@ -70,7 +70,8 @@ export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onSha
     ${shakeOn === null ? '' : `<button class="btn alt" id="mShake">Shake: ${shakeOn ? 'on' : 'off'}</button>`}
     <button class="btn alt" id="mLook">Dice &amp; mat</button>
     <button class="btn alt" id="mName">Change name</button>
-    <button class="btn alt" id="mRules">Rules</button></div>
+    <button class="btn alt" id="mRules">Rules</button>
+    <button class="btn alt" id="mBug">Report bug</button></div>
     <h3>Players</h3>${players}${watching}
     <div class="btnrow">${mine ? `<button class="btn alt" id="mSub" ${mine.subbingOut ? 'disabled' : ''}>${mine.subbingOut ? 'Out next round' : 'Sub out'}</button>` : ''}
     <button class="btn" id="mLeave">Leave game</button></div>`);
@@ -89,5 +90,6 @@ export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onSha
   const sub = document.getElementById('mSub');
   if (sub) sub.onclick = () => { closeLayer(); onSubOut(); };
   document.getElementById('mRules').onclick = rulesPanel;
+  document.getElementById('mBug').onclick = onBug;
   document.getElementById('mLeave').onclick = () => { closeLayer(); onLeave(); };
 }

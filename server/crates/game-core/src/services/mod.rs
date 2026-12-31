@@ -1,7 +1,9 @@
 //! What the game does in response to each request: one function per action, grouped by what it
-//! changes (`websocket`, `session`, `game_state`). The rules live in `crate::rules`.
+//! changes (`websocket`, `session`, `game_state`), `progress` for an account's stats, and `bugs` for bug reports. The rules live in `crate::rules`.
 
+pub mod bugs;
 pub mod game_state;
+pub mod progress;
 pub mod session;
 pub mod websocket;
 
@@ -9,6 +11,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bugs::{BugReports, NoBugReports};
 use rand::Rng;
 use serde_json::{Map, Value, json};
 
@@ -54,6 +57,8 @@ pub struct Services {
     pub pick: Picker,
     /// Checks the ID token sent with `setNickname`. Nobody is verified unless this is replaced.
     pub accounts: Arc<dyn AccountVerifier>,
+    /// Keeps bug reports. None are kept unless this is replaced.
+    pub bugs: Arc<dyn BugReports>,
 }
 
 impl Services {
@@ -70,6 +75,7 @@ impl Services {
             config,
             pick: random_picker(),
             accounts: Arc::new(NoAccounts),
+            bugs: Arc::new(NoBugReports),
         }
     }
 

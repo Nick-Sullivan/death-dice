@@ -30,6 +30,8 @@ locals {
     "kick",
     "subOut",
     "drank",
+    "getProgress",
+    "reportBug",
   ]
 }
 
@@ -70,6 +72,8 @@ resource "aws_lambda_function" "game" {
       "PROJECT" : var.prefix,
       "GATEWAY_URL" : var.gateway_url,
       "WEBSOCKET_TABLE_NAME" : var.websocket_table_name,
+      "STATS_TABLE_NAME" : var.stats_table_name,
+      "BUG_REPORTS_BUCKET" : var.bug_reports_bucket_name,
       "DISCONNECT_TIMEOUT" : aws_sqs_queue.websocket_disconnected_queue.delay_seconds,
       "RIGGED_DICE_ENABLED" : tostring(var.rigged_dice_enabled),
       "COGNITO_USER_POOL_ID" : var.cognito_user_pool_id,
@@ -105,7 +109,7 @@ data "aws_iam_policy_document" "access_dynamodb" {
       "dynamodb:UpdateItem",
     ]
     effect    = "Allow"
-    resources = [var.table_arn, var.websocket_table_arn]
+    resources = [var.table_arn, var.websocket_table_arn, var.stats_table_arn]
   }
 }
 
@@ -146,6 +150,15 @@ data "aws_iam_policy_document" "read_sqs" {
   }
 }
 
+data "aws_iam_policy_document" "upload_bug_reports" {
+  # The upload URLs the Lambda signs can do no more than it can
+  statement {
+    actions   = ["s3:PutObject"]
+    effect    = "Allow"
+    resources = ["${var.bug_reports_bucket_arn}/*"]
+  }
+}
+
 data "aws_iam_policy_document" "logging" {
   # Write to the terraform-managed log group only. Deliberately no logs:CreateLogGroup,
   # so a late invocation can't recreate a log group after terraform destroys it.
@@ -170,6 +183,7 @@ resource "aws_iam_role_policy" "role" {
     ApiGatewayConnections = data.aws_iam_policy_document.api_connections.json
     PutEvent              = data.aws_iam_policy_document.put_event.json
     ReadSqs               = data.aws_iam_policy_document.read_sqs.json
+    UploadBugReports      = data.aws_iam_policy_document.upload_bug_reports.json
   }
   name   = each.key
   role   = aws_iam_role.role.id

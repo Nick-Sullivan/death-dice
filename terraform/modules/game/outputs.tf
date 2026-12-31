@@ -27,3 +27,13 @@ output "function_names" {
   description = "Names of all lambda functions in the game module"
   value       = concat(module.game_lambdas.function_names, module.game_history.function_names)
 }
+
+output "stats_table_arn" {
+  description = "ARN of the DynamoDB table holding stats"
+  value       = module.game_database.stats_table_arn
+}
+
+output "stats_table_name" {
+  description = "Name of the DynamoDB table holding stats"
+  value       = module.game_database.stats_table_name
+}

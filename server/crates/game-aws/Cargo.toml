@@ -24,6 +24,7 @@ aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-sdk-dynamodb = "1"
 aws-sdk-apigatewaymanagement = "1"
 aws-sdk-eventbridge = "1"
+aws-sdk-s3 = "1"
 lambda_runtime = "1"
 
 [dev-dependencies]
@@ -31,3 +32,4 @@ lambda_runtime = "1"
 jsonwebtoken = { workspace = true, features = ["use_pem"] }
 aws-smithy-mocks = "0.3"
 aws-sdk-apigatewaymanagement = { version = "1", features = ["test-util"] }
+aws-sdk-dynamodb = { version = "1", features = ["test-util"] }

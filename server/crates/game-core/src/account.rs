@@ -8,8 +8,18 @@ pub trait AccountVerifier: Send + Sync {
     fn verify(&self, id_token: &str) -> Option<String>;
 }
 
-/// Verifies nobody, so everyone is anonymous. The local server and most tests use it.
+/// Verifies nobody, so everyone is anonymous. Most tests use it.
 pub struct NoAccounts;
+
+/// Takes any token as the name of the account it's for. Only for playing locally and for tests: it proves
+/// nothing.
+pub struct TrustEveryone;
+
+impl AccountVerifier for TrustEveryone {
+    fn verify(&self, id_token: &str) -> Option<String> {
+        (!id_token.is_empty()).then(|| id_token.to_string())
+    }
+}
 
 impl AccountVerifier for NoAccounts {
     fn verify(&self, _id_token: &str) -> Option<String> {

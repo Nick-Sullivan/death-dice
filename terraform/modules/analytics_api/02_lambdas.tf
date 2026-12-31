@@ -8,7 +8,7 @@ locals {
       route    = "$get_statistics"
       role     = aws_iam_role.read_cache.arn
       variables = {
-        "RESULT_CACHE_TABLE_NAME" : var.dynamodb_table_name,
+        "STATS_TABLE_NAME" : var.stats_table_name,
       }
     },
   }
@@ -56,10 +56,10 @@ data "aws_iam_policy_document" "assume_role" {
 data "aws_iam_policy_document" "read_cache" {
   statement {
     actions = [
-      "dynamodb:Query",
+      "dynamodb:GetItem",
     ]
     effect    = "Allow"
-    resources = [var.dynamodb_table_arn]
+    resources = [var.stats_table_arn]
   }
 }
 

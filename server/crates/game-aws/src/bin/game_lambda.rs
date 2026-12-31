@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use game_aws::account::CognitoVerifier;
+use game_aws::bugs::S3BugReports;
 use game_aws::dynamo::DynamoStore;
 use game_aws::events::EventBridgePublisher;
 use game_aws::gateway::GatewayNotifier;
@@ -47,6 +48,7 @@ async fn main() -> Result<(), Error> {
             aws_sdk_dynamodb::Client::new(&aws),
             project.clone(),
             env("WEBSOCKET_TABLE_NAME"),
+            env("STATS_TABLE_NAME"),
         )),
         Arc::new(GatewayNotifier::new(
             aws_sdk_apigatewaymanagement::Client::from_conf(gateway),
@@ -65,6 +67,10 @@ async fn main() -> Result<(), Error> {
         )
         .expect("the COGNITO_* variables describe the user pool"),
     );
+    services.bugs = Arc::new(S3BugReports::new(
+        aws_sdk_s3::Client::new(&aws),
+        env("BUG_REPORTS_BUCKET"),
+    ));
     let router = Router::new(services);
 
     lambda_runtime::run(service_fn(|event: LambdaEvent<Value>| {

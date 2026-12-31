@@ -12,7 +12,7 @@ connection_status) are kept with their own types; Athena ignores them.
 import pyarrow as pa
 
 _DICE = pa.struct([('id', pa.string()), ('value', pa.int32()), ('is_death_dice', pa.bool_())])
-_ROLL = pa.struct([('dice', pa.list_(_DICE))])
+_ROLL = pa.struct([('dice', pa.list_(_DICE)), ('perfect', pa.bool_())])
 _PLAYER = pa.struct(
     [
         ('id', pa.string()),

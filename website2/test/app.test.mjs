@@ -26,7 +26,7 @@ test('in a browser there is no app: no account, no token, and setNickname is jus
   assert.deepEqual(await nicknameData(host, 'Nick'), { nickname: 'Nick' });
   const look = { skins: ['ion', 'ivory'], mat: 'tide' };
   assert.deepEqual(await nicknameData(host, 'Nick', look), { nickname: 'Nick', ...look });
-  await assert.rejects(host.stats());
+  await assert.rejects(host.logOut());
   host.wake(true);   // does nothing, and doesn't throw
 });
 
@@ -46,13 +46,13 @@ test('if the app cannot get a token you still play, anonymously', async () => {
 test('replies are matched to their requests by id, whatever order they come in', async () => {
   const win = inApp(() => null);
   const host = new AppHost(win);
-  const a = host.account(), s = host.stats();
-  win.ddApp.receive({ id: 2, ok: true, data: { dice_rolled: 5 } });
+  const a = host.account(), s = host.ask('token');
+  win.ddApp.receive({ id: 2, ok: true, data: { idToken: 'jwt' } });
   win.ddApp.receive({ id: 1, ok: true, data: { email: 'a@b.c' } });
   win.ddApp.receive({ id: 99, ok: true, data: 'nobody asked' });
   assert.deepEqual(await a, { email: 'a@b.c' });
-  assert.deepEqual(await s, { dice_rolled: 5 });
-  assert.deepEqual(win.sent.map((m) => m.type), ['hello', 'stats']);
+  assert.deepEqual(await s, { idToken: 'jwt' });
+  assert.deepEqual(win.sent.map((m) => m.type), ['hello', 'token']);
 });
 
 test('the wake lock and logging out go to the app', async () => {
@@ -77,6 +77,9 @@ test('stats rows: missing counts are 0, and the win rate is wins over rounds pla
   assert.equal(rows.Wins, '2 (25.0%)');
   assert.equal(rows.Showers, 0);
   assert.equal(Object.fromEntries(statRows({})).Wins, '0 (-)');
+  assert.equal(rows['Highest death dice'], '-');
+  const high = Object.fromEntries(statRows({ highest_death_die: 7, best_streak: 16 }));
+  assert.deepEqual([high['Highest death dice'], high['Best win streak']], ['d%', 16]);
   assert.equal(statRows(null), null);
 });
 

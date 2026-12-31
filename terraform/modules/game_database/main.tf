@@ -41,3 +41,25 @@ resource "aws_dynamodb_table" "websocket" {
     enabled        = true
   }
 }
+
+# Each account's finished rounds, written by the game, and its total from history, written by the replay
+# (server/crates/game-aws/src/stats.rs).
+resource "aws_dynamodb_table" "stats" {
+  name         = "${var.prefix}Stats"
+  hash_key     = "account_id"
+  range_key    = "sk"
+  billing_mode = "PAY_PER_REQUEST"
+  attribute {
+    name = "account_id"
+    type = "S"
+  }
+  attribute {
+    name = "sk"
+    type = "S"
+  }
+  # Rounds go after 30 days, long after the total has them. Totals have no expires_at.
+  ttl {
+    attribute_name = "expires_at"
+    enabled        = true
+  }
+}

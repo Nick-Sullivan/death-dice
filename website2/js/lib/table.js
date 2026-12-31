@@ -105,6 +105,9 @@ export class Table {
     requestAnimationFrame(loop);
   }
 
+  /** The table as it looks now, as a data URL. (Drawn afresh: a WebGL canvas is blank once it's been shown.) */
+  picture() { this.renderer.render(this.scene, this.camera); return this.canvas.toDataURL(); }
+
   setInsets(top, bottom) {
     if (this.insets.top === top && this.insets.bottom === bottom) return;
     this.insets = { top, bottom };
@@ -164,13 +167,17 @@ export class Table {
       else rects.set(me, { cx: 0, cz: (zTop + zBot) / 2, w: W, d: zBot - zTop });
     } else grid(others, zTop, zBot);
 
+    // Names are at most this tall, so yours and everyone else's match
+    const mine = rects.get(me), nameMax = mine ? mine.d * 0.22 : Infinity;
+    const renamed = nameMax !== this.nameMax;
+    this.nameMax = nameMax;
     for (const pid of pids) {
       const z = this.zone(pid), r = rects.get(pid);
       const resized = Math.abs((z.w || 0) - r.w) > 0.01 || Math.abs((z.d || 0) - r.d) > 0.01;
       z.w = r.w; z.d = r.d; z.mine = pid === me;
       z.group.position.set(r.cx, 0, r.cz);
       this.refit(z);   // (the space under the top bar can change without the area changing size)
-      if (resized) { this.outline(z); this.setFlames(pid, z.tier); this.nameplate(z); this.streakplate(z); z.tint.scale.set(z.w, z.d, 1); z.tintRepeat = [z.w / 1.2, z.d / 1.2]; this.fitMat(z); if (z.snake) this.endSnake(z); }
+      if (resized) { this.outline(z); this.setFlames(pid, z.tier); this.nameplate(z); this.streakplate(z); z.tint.scale.set(z.w, z.d, 1); z.tintRepeat = [z.w / 1.2, z.d / 1.2]; this.fitMat(z); if (z.snake) this.endSnake(z); } else if (renamed) this.nameplate(z);
       z.lines.material.color.set(z.matId !== 'classic' ? matOf(z.matId).rim : z.mine ? '#f6efdc' : '#e2b65b');
       z.lines.material.opacity = z.mine ? 0.9 : 0.45;
     }
@@ -239,7 +246,7 @@ export class Table {
     const area = this.play(z), w = z.w * 0.9, cz = z.mine ? area.top + area.depth * 0.13 : area.top + area.depth * 0.72;
     // never taller than the room between the name's line and the nearest edge of the area
     const room = 2 * Math.min(cz - area.top, area.bottom - cz) * 0.92;
-    const d = Math.max(0.2, Math.min(area.depth * 0.7, w * (0.28 + 0.16 * (lines.length - 1)), room, z.mine ? area.depth * 0.22 : area.depth * 0.5));
+    const d = Math.max(0.2, Math.min(area.depth * 0.7, w * (0.28 + 0.16 * (lines.length - 1)), room, area.depth * 0.5, this.nameMax));
     const pxPer = 48, cw = Math.max(32, Math.round(w * pxPer)), ch = Math.max(16, Math.round(d * pxPer));
     const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
     const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;

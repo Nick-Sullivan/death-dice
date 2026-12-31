@@ -1,15 +1,18 @@
 //! Games and sessions share one DynamoDB table (keyed by `id`); websocket connections have their own
 //! (keyed by `connection_id`). Writes go through `TransactWriteItems`.
-//! Every write is conditional on the version read earlier (see `WriteOp`).
+//! Finished rounds and each account's total have a third (`stats_table`).
+//! Every write but a finished round is conditional on the version read earlier (see `WriteOp`).
 
 use async_trait::async_trait;
 use aws_sdk_dynamodb::Client;
 use aws_sdk_dynamodb::types::{AttributeValue, Delete, Put, TransactWriteItem};
 use game_core::models::{GameState, SessionItem, WebsocketConnectionItem};
+use game_core::progress::Stats;
 use game_core::store::{Store, WriteOp};
 use game_core::{GameError, Result};
 
 use crate::attr::{item_from_sdk, item_to_sdk};
+use crate::stats;
 
 pub struct DynamoStore {
     client: Client,
@@ -17,14 +20,22 @@ pub struct DynamoStore {
     table: String,
     /// The `WEBSOCKET_TABLE_NAME` table.
     websocket_table: String,
+    /// The `STATS_TABLE_NAME` table.
+    stats_table: String,
 }
 
 impl DynamoStore {
-    pub fn new(client: Client, table: String, websocket_table: String) -> Self {
+    pub fn new(
+        client: Client,
+        table: String,
+        websocket_table: String,
+        stats_table: String,
+    ) -> Self {
         Self {
             client,
             table,
             websocket_table,
+            stats_table,
         }
     }
 
@@ -91,7 +102,12 @@ fn delete(table: &str, key: &str, value: &str, expected_version: i64) -> Transac
 }
 
 /// The DynamoDB request for each write, with its condition expression.
-pub fn transact_item(op: &WriteOp, table: &str, websocket_table: &str) -> TransactWriteItem {
+pub fn transact_item(
+    op: &WriteOp,
+    table: &str,
+    websocket_table: &str,
+    stats_table: &str,
+) -> TransactWriteItem {
     const EXISTS_AT_VERSION: &str = "attribute_exists(id) AND version = :v";
     match op {
         WriteOp::CreateGame(g) => put(table, g.to_item(), "attribute_not_exists(id)", None),
@@ -147,6 +163,7 @@ pub fn transact_item(op: &WriteOp, table: &str, websocket_table: &str) -> Transa
             connection_id,
             *expected_version,
         ),
+        WriteOp::PutRound(fact) => stats::put_round(stats_table, fact),
     }
 }
 
@@ -179,6 +196,10 @@ impl Store for DynamoStore {
         }
     }
 
+    async fn get_stats(&self, account_id: &str) -> Result<Stats> {
+        stats::get(&self.client, &self.stats_table, account_id).await
+    }
+
     /// No scan: a taken code makes the conditional create fail, and the caller retries.
     async fn new_game_id(&self) -> Result<String> {
         Ok(random_code())
@@ -190,7 +211,7 @@ impl Store for DynamoStore {
         }
         let items: Vec<TransactWriteItem> = ops
             .iter()
-            .map(|op| transact_item(op, &self.table, &self.websocket_table))
+            .map(|op| transact_item(op, &self.table, &self.websocket_table, &self.stats_table))
             .collect();
         match self
             .client

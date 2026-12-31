@@ -72,9 +72,9 @@ env = { RIGGED_DICE_ENABLED = "true" }
 run = "cargo run --manifest-path server/Cargo.toml -p game-local"
 
 [tasks."server:build"]
-description = "Build the game Lambda for arm64 (terraform zips server/target/lambda/game-lambda/bootstrap)"
+description = "Build the game and history replay Lambdas for arm64 (terraform zips server/target/lambda/*/bootstrap)"
 dir = "server"
-run = "cargo lambda build --release --arm64 -p game-aws --bin game-lambda"
+run = "cargo lambda build --release --arm64 -p game-aws -p history-replay --bin game-lambda --bin history-replay"
 
 [tasks."browser:setup"]
 description = "Install Playwright Chromium and Firefox for the browser tests"
@@ -141,10 +141,17 @@ terraform -chdir=$dir init && terraform -chdir=$dir destroy
 '''
 
 [tasks."analytics:backfill"]
-description = "Refill the stats cache from game history, e.g. after an environment rebuild"
+description = "Count every account's stats again from all of history: after a rebuild, or for a new achievement"
 quiet = true
-usage = 'arg "<env>" { choices "stage" "production" }'
-run = "python lambda/analytics/script/invoke_start_query.py --env ${usage_env}"
+usage = '''
+arg "<env>" { choices "stage" "production" }
+flag "--dry-run" help="Print the counts and save nothing"
+'''
+run = '''
+dry=""
+if [ "$usage_dry_run" = "true" ]; then dry="--dry-run"; fi
+python lambda/analytics/script/invoke_replay.py --env ${usage_env} $dry
+'''
 
 [tasks."website2:test"]
 description = "Run website2's unit tests (node --test; offline)"

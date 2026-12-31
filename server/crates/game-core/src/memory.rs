@@ -3,7 +3,7 @@
 //! `get` returns a copy and `commit` checks versions, so local play has the same all-or-nothing,
 //! optimistic-locking behaviour as DynamoDB.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::error::{GameError, Result};
 use crate::models::{GameState, SessionItem, WebsocketConnectionItem};
+use crate::progress::{Fact, Stats, Total};
 use crate::store::{ClientNotifier, EventPublisher, Store, WriteOp};
 
 #[derive(Default)]
@@ -19,6 +20,9 @@ struct Tables {
     games: HashMap<String, GameState>,
     sessions: HashMap<String, SessionItem>,
     connections: HashMap<String, WebsocketConnectionItem>,
+    /// Account id, then the round's sort key.
+    rounds: HashMap<String, BTreeMap<String, Fact>>,
+    totals: HashMap<String, Total>,
 }
 
 #[derive(Default)]
@@ -29,6 +33,12 @@ pub struct MemoryStore {
 impl MemoryStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Saves an account's total from history, as the replay does in DynamoDB.
+    pub fn put_total(&self, account_id: &str, total: Total) {
+        let mut t = self.tables.lock().unwrap();
+        t.totals.insert(account_id.to_string(), total);
     }
 }
 
@@ -64,6 +74,18 @@ impl Store for MemoryStore {
             .get(connection_id)
             .cloned()
             .ok_or_else(|| GameError::ConnectionNotFound(connection_id.to_string()))
+    }
+
+    async fn get_stats(&self, account_id: &str) -> Result<Stats> {
+        let t = self.tables.lock().unwrap();
+        let rounds = t.rounds.get(account_id);
+        Ok(Stats {
+            total: t.totals.get(account_id).cloned(),
+            rounds: rounds
+                .into_iter()
+                .flat_map(|r| r.values().cloned())
+                .collect(),
+        })
     }
 
     async fn new_game_id(&self) -> Result<String> {
@@ -103,6 +125,7 @@ impl Store for MemoryStore {
                     format!("ws:{}", c.connection_id)
                 }
                 WriteOp::DeleteConnection { connection_id, .. } => format!("ws:{connection_id}"),
+                WriteOp::PutRound(f) => format!("stats:{}:{}", f.account_id, f.sort_key()),
             };
             if !keys.insert(key.clone()) {
                 return Err(GameError::Invalid(format!(
@@ -152,7 +175,7 @@ impl Store for MemoryStore {
                         .get(id)
                         .is_some_and(|s| s.version == *expected_version),
                 )?,
-                WriteOp::CreateConnection(_) => {}
+                WriteOp::CreateConnection(_) | WriteOp::PutRound(_) => {}
                 WriteOp::PutConnection {
                     item,
                     expected_version,
@@ -191,6 +214,10 @@ impl Store for MemoryStore {
                 }
                 WriteOp::DeleteConnection { connection_id, .. } => {
                     t.connections.remove(&connection_id);
+                }
+                WriteOp::PutRound(f) => {
+                    let rounds = t.rounds.entry(f.account_id.clone()).or_default();
+                    rounds.insert(f.sort_key(), f);
                 }
             }
         }

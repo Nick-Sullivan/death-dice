@@ -81,6 +81,9 @@ struct CountingStore {
 
 #[async_trait]
 impl Store for CountingStore {
+    async fn get_stats(&self, id: &str) -> Result<game_core::progress::Stats> {
+        self.inner.get_stats(id).await
+    }
     async fn get_game(&self, id: &str) -> Result<GameState> {
         self.inner.get_game(id).await
     }
@@ -173,6 +176,9 @@ struct TakenCodeFirst {
 
 #[async_trait]
 impl Store for TakenCodeFirst {
+    async fn get_stats(&self, id: &str) -> Result<game_core::progress::Stats> {
+        self.inner.get_stats(id).await
+    }
     async fn get_game(&self, id: &str) -> Result<GameState> {
         self.inner.get_game(id).await
     }

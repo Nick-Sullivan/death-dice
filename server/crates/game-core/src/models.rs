@@ -192,6 +192,9 @@ impl Dice {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Roll {
     pub dice: Vec<Dice>,
+    /// Let go right at the top of the strength bar (the phone says so). Written only when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub perfect: bool,
 }
 
 impl Roll {
@@ -429,23 +432,26 @@ fn dice_from_attr(a: &Attr) -> Result<Dice> {
 }
 
 fn roll_to_attr(roll: &Roll) -> Attr {
-    Attr::M(
-        [(
-            "dice".into(),
-            Attr::L(roll.dice.iter().map(dice_to_attr).collect()),
-        )]
-        .into(),
-    )
+    let dice = Attr::L(roll.dice.iter().map(dice_to_attr).collect());
+    let mut m: Item = [("dice".into(), dice)].into();
+    if roll.perfect {
+        m.insert("perfect".into(), Attr::Bool(true));
+    }
+    Attr::M(m)
 }
 
 fn roll_from_attr(a: &Attr) -> Result<Roll> {
     let m = as_map(a, "roll")?;
-    let dice = Reader::new(m, "roll")
+    let r = Reader::new(m, "roll");
+    let dice = r
         .list("dice")?
         .iter()
         .map(dice_from_attr)
         .collect::<Result<_>>()?;
-    Ok(Roll { dice })
+    Ok(Roll {
+        dice,
+        perfect: m.contains_key("perfect") && r.bool("perfect")?,
+    })
 }
 
 /// Adds `expires_at` only when set, so items written before TTL existed round-trip unchanged.

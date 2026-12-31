@@ -117,6 +117,8 @@ module "analytics" {
   s3_database_history_name     = local.permanent_output.s3_database_history_name
   transform_finished_rule_arn  = module.game.transform_finished_rule_arn
   transform_finished_rule_name = module.game.transform_finished_rule_name
+  stats_table_arn              = module.game.stats_table_arn
+  stats_table_name             = module.game.stats_table_name
   cognito_user_pool_arn        = local.permanent_output.cognito_user_pool_arn
 }
 

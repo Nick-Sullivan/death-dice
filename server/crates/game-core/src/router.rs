@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::error::{GameError, Result};
 use crate::models::public_player_id;
-use crate::services::{Services, game_state, session, websocket};
+use crate::services::{Services, bugs, game_state, progress, session, websocket};
 use crate::timing::{self, ms};
 
 /// Every websocket route. API Gateway drops an action it has no route for, so each of these must also be in
@@ -30,6 +30,8 @@ pub const ROUTES: &[&str] = &[
     "kick",
     "subOut",
     "drank",
+    "getProgress",
+    "reportBug",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -185,11 +187,13 @@ impl Router {
             // Everything else acts on the session bound to this connection, never a sessionId in the body.
             "destroySession" | "setNickname" | "setLook" | "createGame" | "joinGame"
             | "newRound" | "rollDice" | "startSpectating" | "stopSpectating" | "imBack"
-            | "kick" | "subOut" | "drank" => {
+            | "kick" | "subOut" | "drank" | "getProgress" | "reportBug" => {
                 let data = match route.as_str() {
-                    "setNickname" | "setLook" | "joinGame" | "kick" => Some(data(&body)?),
+                    "setNickname" | "setLook" | "joinGame" | "kick" | "reportBug" => {
+                        Some(data(&body)?)
+                    }
                     // optional: the website and the app send none
-                    "rollDice" => data(&body).ok(),
+                    "rollDice" | "getProgress" => data(&body).ok(),
                     _ => None,
                 };
                 let Some(session_id) = websocket::lookup_session_id(s, cid).await else {
@@ -202,10 +206,7 @@ impl Router {
                     "setNickname" => {
                         let data = data.unwrap_or_default();
                         let nickname = required_str(&data, "nickname")?;
-                        let account_id = data
-                            .get("idToken")
-                            .and_then(Value::as_str)
-                            .and_then(|token| s.accounts.verify(token));
+                        let account_id = account_in(s, &data);
                         let claimed = data.get("accountId").and_then(Value::as_str);
                         if account_id.is_none() && claimed.is_some_and(|a| !a.is_empty()) {
                             tracing::info!(
@@ -248,6 +249,15 @@ impl Router {
                     }
                     "subOut" => game_state::sub_out(s, sid).await?,
                     "drank" => game_state::drank(s, sid).await?,
+                    "getProgress" => {
+                        let account = data.and_then(|d| account_in(s, &d));
+                        progress::send_progress(s, sid, cid, account).await?
+                    }
+                    "reportBug" => {
+                        let data = data.unwrap_or_default();
+                        let bytes = data.get("bytes").and_then(Value::as_i64).unwrap_or(0);
+                        bugs::report_bug(s, sid, cid, bytes).await?
+                    }
                     _ => unreachable!(),
                 }
             }
@@ -255,6 +265,12 @@ impl Router {
         }
         Ok(Status::Ok)
     }
+}
+
+/// The account proved by a request's `idToken`, if it has a good one.
+fn account_in(s: &Services, data: &serde_json::Map<String, Value>) -> Option<String> {
+    let token = data.get("idToken")?.as_str()?;
+    s.accounts.verify(token)
 }
 
 /// The request body's `data` object.

@@ -4,6 +4,8 @@ Each player gets their own browser context: website2 keeps its session per tab, 
 storage. The page's test hook, window.__dd, reads what the page shows and throws the dice.
 """
 
+import base64
+import json
 import os
 
 import pytest
@@ -182,6 +184,50 @@ APP = """window.DeathDiceApp = { postMessage(text) {
 } };"""
 
 
+def test_website2_stats_count_a_round_as_it_ends(browser: Browser):
+    if not os.environ.get("DD_URL"):
+        pytest.skip("only the local server takes a made-up login")
+    logged_in = APP.replace("token: {}", "token: { idToken: 'stats-test-joe' }")
+    joe = Player(browser, "POOL", size=(412, 860), touch=True, script=logged_in)
+    pete = Player(browser, "AVERAGE_PETE")
+
+    def stats():
+        joe.page.click("#bStats")
+        joe.page.wait_for_selector(".stats")
+        rows = dict(r.split("\t") for r in joe.page.inner_text(".stats").splitlines())
+        joe.page.click("[data-close]")
+        return rows
+
+    assert stats()["Rounds played"] == "0"
+    pete.join(joe.host())
+    joe.wait("d.view.game.players.length === 2")
+    for p in (joe, pete):
+        p.page.wait_for_timeout(300)
+    joe.page.click("#bNew")
+    for p in (joe, pete):
+        p.wait("d.view.game.roundId === 1")
+        p.roll_until_done()
+    joe.wait("d.view.game.roundFinished")
+    joe.page.click("#bMenu")
+    joe.page.click("#mLeave")
+    joe.page.wait_for_selector("#lobby:not([hidden])")
+    after = stats()
+    assert (after["Rounds played"], after["Pool jumps"], after["Rolls"]) == ("1", "1", "5")
+
+
+def test_website2_looking_at_stats_keeps_the_game_you_can_resume(browser: Browser):
+    joe = Player(browser, "AVERAGE_JOE", script=APP)
+    code = joe.host()
+    joe.page.close()
+    joe.page = joe.open()
+    joe.page.click("#bStats")
+    joe.page.wait_for_selector(".stats")
+    joe.page.click("[data-close]")
+    joe.page.click("#bResume")
+    joe.in_game()
+    assert joe.dd("d.view.game.code") == code
+
+
 def test_website2_top_bar_menu_and_invite(browser: Browser):
     """The bar's place under a phone's status bar, in a browser and in the app, and what's behind it."""
     tops = {}
@@ -227,6 +273,41 @@ def test_website2_top_bar_menu_and_invite(browser: Browser):
     assert shake_says() == "Shake: off"
     p.page.click("#mShake")
     assert shake_says() == "Shake: on"
+
+
+def test_website2_reporting_a_bug(browser: Browser):
+    p = Player(browser, "AVERAGE_JOE", size=(412, 860), touch=True)
+    code = p.host()
+    uploads = []
+
+    def upload(route):  # nothing is really saved, on stage or locally
+        if route.request.method != "PUT":
+            return route.fallback()
+        uploads.append(route.request)
+        refused = len(uploads) == 1
+        route.fulfill(status=403 if refused else 200, headers={"Access-Control-Allow-Origin": "*"})
+
+    p.page.route("**/*", upload)
+    p.page.click("#bMenu")
+    p.page.click("#mBug")
+    p.page.fill("#bugText", "The dice <b>vanished</b>")
+    p.page.wait_for_selector("#bugPic:not([hidden])")
+    p.page.click("#bugForm button")
+    p.page.wait_for_function("document.querySelector('#bugErr').textContent")
+    assert p.page.input_value("#bugText") == "The dice <b>vanished</b>", "a failed send keeps what you typed"
+    p.page.click("#bugForm button")
+    p.page.wait_for_selector("#bugForm", state="detached")
+    assert "Bug reported" in p.page.inner_text("#toasts")
+
+    text = uploads[1].post_data
+    report = json.loads(text)
+    assert report["message"] == "The dice <b>vanished</b>"
+    assert (report["player"], report["view"]["game"]["code"]) == (p.me(), code)
+    assert p.page.evaluate("sessionStorage.getItem('dd2-session')") not in text, "session ids are secret"
+    assert "gameState" in [e["message"]["action"] for e in report["log"] if e["kind"] == "received"]
+    kind, _, picture = report["picture"].partition(",")
+    assert kind == "data:image/jpeg;base64", "the whole page, not only the table"
+    assert len(base64.b64decode(picture)) > 20_000
 
 
 POSES = """() => {
@@ -438,6 +519,19 @@ def test_website2_the_mug_shows_until_the_drink_is_finished(browser: Browser):
     for p in (dual, joe):
         p.wait(f"{tint} === 0")
     dual.wait("document.querySelector('#bMug').hidden")
+
+
+def test_website2_names_are_the_same_size_on_a_wide_screen(browser: Browser):
+    host = Player(browser, "NICK", size=(1900, 1120))
+    code = host.host()
+    other = Player(browser, "ANGUS")
+    other.join(code)
+    host.page.wait_for_function("window.__dd.table.order.length === 2")
+    mine, theirs = host.page.evaluate(
+        "[...window.__dd.table.zones.values()].sort((a, b) => b.mine - a.mine)"
+        ".map((z) => z.plate.geometry.parameters.height)"
+    )
+    assert mine == pytest.approx(theirs)
 
 
 def test_website2_changing_your_name_mid_game(browser: Browser):

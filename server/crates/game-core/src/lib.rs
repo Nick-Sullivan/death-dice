@@ -8,6 +8,7 @@ pub mod attr;
 pub mod error;
 pub mod memory;
 pub mod models;
+pub mod progress;
 pub mod router;
 pub mod rules;
 pub mod services;

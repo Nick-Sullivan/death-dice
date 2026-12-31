@@ -50,10 +50,12 @@ export class ServerNet {
       this.ws = ws;
       const fail = () => reject(new Error('Could not reach the game server.'));
       ws.onopen = () => {
+        this.emit('opened');
         const id = this.sessionId;
         this.raw(id ? { action: 'setSession', data: { sessionId: id } } : { action: 'getSession' });
       };
       ws.onmessage = (e) => {
+        this.emit('received', e.data);
         let m;
         try { m = JSON.parse(e.data); } catch { return; }
         if (m.action === 'getSession' && m.data) {
@@ -65,8 +67,9 @@ export class ServerNet {
         this.deliver(m);
       };
       ws.onerror = fail;
-      ws.onclose = () => {
+      ws.onclose = (e) => {
         fail();
+        this.emit('closed', e?.code);
         if (this.ws !== ws) return;
         clearInterval(this.beat); this.beat = null;
         for (const w of this.waiting.splice(0)) { clearTimeout(w.timer); w.reject(new Error('Lost the connection to the game server.')); }
@@ -89,7 +92,11 @@ export class ServerNet {
     return false;
   }
 
-  raw(msg) { if (this.open) this.ws.send(JSON.stringify(msg)); }
+  raw(msg) {
+    if (!this.open) return;
+    const text = JSON.stringify(msg);
+    this.ws.send(text); this.emit('sent', text);
+  }
   send(action, data) { this.raw(data ? { action, data } : { action }); }
 
   /** Sends a request and waits for the server's reply of the given action (rejects with its error). */

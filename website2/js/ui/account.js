@@ -1,11 +1,12 @@
 // In the app only: who you're logged in as, your lifetime stats, logging out, and for developers the
-// server the app points at. The stats come from the analytics API (/statistics), fetched by the app with
-// your ID token.
+// server the app points at.
 
 import { $, esc } from './dom.js';
 import { modal } from './overlays.js';
 
-/** Rows of the stats panel: [label, value] from /statistics' snake_case counts (missing ones are 0). */
+const DEATH_DICE = ['-', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd%'];
+
+/** Rows of the stats panel: [label, value] from the server's counts (missing ones are 0). */
 export function statRows(s) {
   if (!s) return null;
   const n = (k) => Number(s[k]) || 0;
@@ -17,6 +18,8 @@ export function statRows(s) {
     ['Rounds played', rounds],
     ['Rounds watched', n('rounds_spectated')],
     ['Wins', `${n('outcome_winner')} (${pct})`],
+    ['Best win streak', n('best_streak')],
+    ['Highest death dice', DEATH_DICE[n('highest_death_die')] || '-'],
     ['Losses', n('outcome_sip_drink')],
     ['Ties', n('outcome_tie')],
     ['Finished drinks', n('outcome_finish_drink')],
@@ -30,16 +33,17 @@ export function statRows(s) {
   ];
 }
 
-export async function statsPanel(host) {
+/** counts(): asks the game server for your counts. */
+export async function statsPanel(counts) {
   modal('<h2>Your stats</h2><p class="small" id="stLoading">Loading...</p><div id="stBody"></div>');
   let rows = null;
-  try { rows = statRows(await host.stats()); } catch { /* shown below */ }
+  try { rows = statRows(await counts()); } catch { /* shown below */ }
   const body = $('#stBody');
   if (!body) return;   // closed while loading
   $('#stLoading').remove();
   body.innerHTML = rows
     ? `<table class="stats"><tbody>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v))}</td></tr>`).join('')}</tbody></table>
-       <p class="small">Every game you've played logged in. New rounds can take a day to show.</p>`
+       <p class="small">Every round you've played logged in, with at least 2 players.</p>`
     : '<p>Your stats couldn\'t be loaded. Try again in a bit.</p>';
 }
 
@@ -52,7 +56,7 @@ export function serverChoice(servers) {
 }
 
 /** The "logged in as" box on the lobby card. Dice & mat moves into it, next to your stats. */
-export async function showAccount(host) {
+export async function showAccount(host, counts) {
   const box = $('#acctBox');
   const account = await host.account();
   if (!account?.email) return;
@@ -62,7 +66,7 @@ export async function showAccount(host) {
   box.hidden = false;
   $('#bStats').after($('#bLook'));
   $('#lookRow').hidden = true;
-  $('#bStats').onclick = () => statsPanel(host);
+  $('#bStats').onclick = () => statsPanel(counts);
   $('#bLogOut').onclick = () => host.logOut().catch(() => {});
   for (const b of box.querySelectorAll('[data-server]')) {
     b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') host.useServer(b.dataset.server).catch(() => {}); };

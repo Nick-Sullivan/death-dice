@@ -89,7 +89,8 @@ def test_players_resting_dice_are_kept_and_dont_disturb_the_declared_columns():
     pq.write_table(table, buffer)
     back = pq.read_table(io.BytesIO(buffer.getvalue())).to_pylist()
     assert back[0]['players'][1]['rest'] == thrown['rest']
-    assert back[0]['players'][1]['rolls'] == thrown['rolls']
+    # (a throw saved without `perfect` reads back as null)
+    assert back[0]['players'][1]['rolls'] == [{**r, 'perfect': None} for r in thrown['rolls']]
 
 
 def test_connection_without_account_is_still_a_string_column():

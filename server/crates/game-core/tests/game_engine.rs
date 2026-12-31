@@ -10,6 +10,7 @@ fn ids(roll: &Roll) -> Vec<&str> {
 fn d6s(values: &[i64]) -> Roll {
     Roll {
         dice: values.iter().map(|v| Dice::new("D6", *v, false)).collect(),
+        perfect: false,
     }
 }
 
@@ -20,9 +21,9 @@ fn it_uses_the_correct_dice() {
     let cases: [(&[Roll], i64, &[&str], &str); 4] = [
         (&[], 0, &["D6", "D6"], "first roll"),
         (&[], 4, &["D6", "D6", "D4"], "first roll with death dice"),
-        (&[Roll { dice: vec![] }], 0, &["D6"], "second roll"),
+        (&[Roll::default()], 0, &["D6"], "second roll"),
         (
-            &[Roll { dice: vec![] }],
+            &[Roll::default()],
             12,
             &["D6"],
             "second roll with death dice",

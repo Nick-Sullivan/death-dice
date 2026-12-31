@@ -40,6 +40,9 @@ impl Store for StaleSessionOnce {
     async fn get_connection(&self, connection_id: &str) -> Result<WebsocketConnectionItem> {
         self.inner.get_connection(connection_id).await
     }
+    async fn get_stats(&self, id: &str) -> Result<game_core::progress::Stats> {
+        self.inner.get_stats(id).await
+    }
     async fn new_game_id(&self) -> Result<String> {
         self.inner.new_game_id().await
     }

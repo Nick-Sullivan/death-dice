@@ -29,6 +29,7 @@ fn d6_rolls(v: &Value) -> Vec<Roll> {
                 .iter()
                 .map(|x| Dice::new("D6", x.as_i64().unwrap(), false))
                 .collect(),
+            perfect: false,
         })
         .collect()
 }
@@ -51,6 +52,7 @@ fn compact_rolls(v: &Value) -> Vec<Roll> {
                     )
                 })
                 .collect(),
+            perfect: false,
         })
         .collect()
 }

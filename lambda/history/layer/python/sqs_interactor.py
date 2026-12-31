@@ -6,6 +6,8 @@ import os
 class SqsInteractor:
     MAX_BATCHES = 500
     MESSAGES_PER_BATCH = 10  # max 10
+    # Without a wait, SQS asks only some of its servers, and can say it's empty when it isn't
+    WAIT_SECONDS = 2
 
     def __init__(self, sqs):
         self.sqs = sqs
@@ -24,7 +26,10 @@ class SqsInteractor:
                     }
                 )
 
-            self.sqs.send_message_batch(QueueUrl=self.url, Entries=entries)
+            response = self.sqs.send_message_batch(QueueUrl=self.url, Entries=entries)
+            # Raising makes Lambda retry the batch. Anything sent twice is harmless, but lost history isn't
+            if response.get('Failed'):
+                raise RuntimeError(f"SQS refused {len(response['Failed'])} messages: {response['Failed']}")
 
     def get_messages(self):
         messages = []
@@ -33,6 +38,7 @@ class SqsInteractor:
             response = self.sqs.receive_message(
                 QueueUrl=self.url,
                 MaxNumberOfMessages=self.MESSAGES_PER_BATCH,
+                WaitTimeSeconds=self.WAIT_SECONDS,
             )
 
             batch = response.get('Messages')

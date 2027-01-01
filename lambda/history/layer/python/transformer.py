@@ -70,15 +70,12 @@ class MessageTransformer:
         return response
 
     @classmethod
-    def remove_decimals(cls, key_values) -> dict:
-        for key, value in key_values.items():
-            if isinstance(value, Decimal):
-                key_values[key] = int(value)
-
-            elif isinstance(value, dict):
-                key_values[key] = cls.remove_decimals(value)
-
-            elif isinstance(value, list):
-                key_values[key] = [cls.remove_decimals(v) for v in value]
-
-        return key_values
+    def remove_decimals(cls, value):
+        """The value with every Decimal in it, however deep, as an int."""
+        if isinstance(value, Decimal):
+            return int(value)
+        if isinstance(value, dict):
+            return {k: cls.remove_decimals(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [cls.remove_decimals(v) for v in value]
+        return value

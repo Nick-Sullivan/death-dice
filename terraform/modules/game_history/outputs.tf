@@ -20,5 +20,9 @@ output "transform_finished_rule_name" {
 
 output "function_names" {
   description = "Names of the history lambda functions"
-  value       = [aws_lambda_function.extract.function_name, aws_lambda_function.transform.function_name]
+  value = [
+    aws_lambda_function.extract.function_name,
+    aws_lambda_function.transform.function_name,
+    aws_lambda_function.delete_accounts.function_name,
+  ]
 }

@@ -1,0 +1,357 @@
+[
+  {
+    "expires_at": {
+      "N": "1796205605"
+    },
+    "id": {
+      "S": "ABCD"
+    },
+    "modified_action": {
+      "S": "ROLL_DICE"
+    },
+    "modified_at": {
+      "S": "2026-12-01 10:00:05.000000"
+    },
+    "modified_by": {
+      "S": "session-pete"
+    },
+    "mr_eleven": {
+      "S": "session-joe"
+    },
+    "players": {
+      "L": [
+        {
+          "M": {
+            "account_id": {
+              "S": "joe"
+            },
+            "connection_id": {
+              "S": "connection-joe"
+            },
+            "connection_status": {
+              "S": "CONNECTED"
+            },
+            "drink": {
+              "S": "DUAL_WIELD"
+            },
+            "finished": {
+              "BOOL": true
+            },
+            "id": {
+              "S": "session-joe"
+            },
+            "look": {
+              "M": {
+                "mat": {
+                  "S": "tide"
+                },
+                "skins": {
+                  "L": [
+                    {
+                      "S": "lager"
+                    },
+                    {
+                      "S": "red-white"
+                    }
+                  ]
+                }
+              }
+            },
+            "nickname": {
+              "S": "joe"
+            },
+            "outcome": {
+              "S": "WINNER"
+            },
+            "rest": {
+              "S": "9AFkAAz/AAAAAAAA/38CAA=="
+            },
+            "rolls": {
+              "L": [
+                {
+                  "M": {
+                    "dice": {
+                      "L": [
+                        {
+                          "M": {
+                            "id": {
+                              "S": "D6"
+                            },
+                            "is_death_dice": {
+                              "BOOL": false
+                            },
+                            "value": {
+                              "N": "6"
+                            }
+                          }
+                        },
+                        {
+                          "M": {
+                            "id": {
+                              "S": "D6"
+                            },
+                            "is_death_dice": {
+                              "BOOL": false
+                            },
+                            "value": {
+                              "N": "5"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "perfect": {
+                      "BOOL": true
+                    }
+                  }
+                }
+              ]
+            },
+            "subbing_out": {
+              "BOOL": true
+            },
+            "win_counter": {
+              "N": "3"
+            }
+          }
+        },
+        {
+          "M": {
+            "account_id": {
+              "S": "pete"
+            },
+            "connection_id": {
+              "S": "connection-pete"
+            },
+            "connection_status": {
+              "S": "CONNECTED"
+            },
+            "drink": {
+              "S": "DUAL_WIELD"
+            },
+            "finished": {
+              "BOOL": true
+            },
+            "id": {
+              "S": "session-pete"
+            },
+            "look": {
+              "M": {
+                "mat": {
+                  "S": "tide"
+                },
+                "skins": {
+                  "L": [
+                    {
+                      "S": "lager"
+                    },
+                    {
+                      "S": "red-white"
+                    }
+                  ]
+                }
+              }
+            },
+            "nickname": {
+              "S": "pete"
+            },
+            "outcome": {
+              "S": "DUAL_WIELD"
+            },
+            "rest": {
+              "S": "9AFkAAz/AAAAAAAA/38CAA=="
+            },
+            "rolls": {
+              "L": [
+                {
+                  "M": {
+                    "dice": {
+                      "L": [
+                        {
+                          "M": {
+                            "id": {
+                              "S": "D6"
+                            },
+                            "is_death_dice": {
+                              "BOOL": false
+                            },
+                            "value": {
+                              "N": "2"
+                            }
+                          }
+                        },
+                        {
+                          "M": {
+                            "id": {
+                              "S": "D6"
+                            },
+                            "is_death_dice": {
+                              "BOOL": false
+                            },
+                            "value": {
+                              "N": "2"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "M": {
+                    "dice": {
+                      "L": [
+                        {
+                          "M": {
+                            "id": {
+                              "S": "D6"
+                            },
+                            "is_death_dice": {
+                              "BOOL": false
+                            },
+                            "value": {
+                              "N": "2"
+                            }
+                          }
+                        },
+                        {
+                          "M": {
+                            "id": {
+                              "S": "D4"
+                            },
+                            "is_death_dice": {
+                              "BOOL": true
+                            },
+                            "value": {
+                              "N": "1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "subbing_out": {
+              "BOOL": true
+            },
+            "win_counter": {
+              "N": "3"
+            }
+          }
+        }
+      ]
+    },
+    "round_finished": {
+      "BOOL": true
+    },
+    "round_id": {
+      "N": "4"
+    },
+    "spectators": {
+      "L": [
+        {
+          "M": {
+            "account_id": {
+              "S": "sam"
+            },
+            "benched": {
+              "S": "SHOWER"
+            },
+            "connection_id": {
+              "S": "connection-sam"
+            },
+            "id": {
+              "S": "session-sam"
+            },
+            "kicked": {
+              "BOOL": true
+            },
+            "look": {
+              "M": {
+                "mat": {
+                  "S": "tide"
+                },
+                "skins": {
+                  "L": [
+                    {
+                      "S": "lager"
+                    },
+                    {
+                      "S": "red-white"
+                    }
+                  ]
+                }
+              }
+            },
+            "nickname": {
+              "S": "sam"
+            },
+            "returning": {
+              "BOOL": true
+            },
+            "screen": {
+              "BOOL": true
+            }
+          }
+        }
+      ]
+    },
+    "table": {
+      "S": "Game"
+    },
+    "version": {
+      "N": "7"
+    }
+  },
+  {
+    "account_id": {
+      "S": "joe"
+    },
+    "connection_id": {
+      "S": "connection-joe"
+    },
+    "expires_at": {
+      "N": "1796205540"
+    },
+    "game_id": {
+      "S": "ABCD"
+    },
+    "id": {
+      "S": "session-joe"
+    },
+    "look": {
+      "M": {
+        "mat": {
+          "S": "tide"
+        },
+        "skins": {
+          "L": [
+            {
+              "S": "lager"
+            },
+            {
+              "S": "red-white"
+            }
+          ]
+        }
+      }
+    },
+    "modified_action": {
+      "S": "SET_NICKNAME"
+    },
+    "modified_at": {
+      "S": "2026-12-01 09:59:00.000000"
+    },
+    "nickname": {
+      "S": "joe"
+    },
+    "table": {
+      "S": "Connection"
+    },
+    "version": {
+      "N": "2"
+    }
+  }
+]

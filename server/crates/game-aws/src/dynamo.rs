@@ -164,6 +164,7 @@ pub fn transact_item(
             *expected_version,
         ),
         WriteOp::PutRound(fact) => stats::put_round(stats_table, fact),
+        WriteOp::RequestDeletion { account_id } => stats::request_deletion(stats_table, account_id),
     }
 }
 

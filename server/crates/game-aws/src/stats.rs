@@ -1,6 +1,7 @@
 //! The stats table: `account_id` and `sk`. An account has one `total` item, written by the history replay,
 //! and a `round#<time>#<game>` item for each round it finished lately, written by the game. The contents are
-//! JSON in `value`, so a new counter needs no change here.
+//! JSON in `value`, so a new counter needs no change here. Requests to delete an account are here too, all under
+//! `#delete`.
 
 use std::collections::HashMap;
 
@@ -13,6 +14,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 pub const TOTAL: &str = "total";
+/// Every request to delete an account, with the account as `sk`. No account can have this name. The daily
+/// job reads them (`lambda/history/layer/python/account_deletion.py`).
+pub const DELETIONS: &str = "#delete";
 pub const DATE: &str = "latest_processed_date";
 /// How long a round is kept. The replay normally has it in the total within three days; the rest is for
 /// when the replay has been failing.
@@ -47,6 +51,18 @@ pub fn put_round(table: &str, fact: &Fact) -> TransactWriteItem {
         .item("sk", s(fact.sort_key()))
         .item("value", to_json(fact))
         .item("expires_at", AttributeValue::N(expires.to_string()))
+        .build()
+        .expect("table and item are set");
+    TransactWriteItem::builder().put(put).build()
+}
+
+pub fn request_deletion(table: &str, account_id: &str) -> TransactWriteItem {
+    let now = chrono::Utc::now().timestamp();
+    let put = Put::builder()
+        .table_name(table)
+        .item("account_id", s(DELETIONS))
+        .item("sk", s(account_id))
+        .item("requested_at", AttributeValue::N(now.to_string()))
         .build()
         .expect("table and item are set");
     TransactWriteItem::builder().put(put).build()

@@ -32,6 +32,7 @@ locals {
     "drank",
     "getProgress",
     "reportBug",
+    "deleteAccount",
   ]
 }
 

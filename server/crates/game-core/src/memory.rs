@@ -3,7 +3,7 @@
 //! `get` returns a copy and `commit` checks versions, so local play has the same all-or-nothing,
 //! optimistic-locking behaviour as DynamoDB.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -23,6 +23,7 @@ struct Tables {
     /// Account id, then the round's sort key.
     rounds: HashMap<String, BTreeMap<String, Fact>>,
     totals: HashMap<String, Total>,
+    deletions: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -39,6 +40,12 @@ impl MemoryStore {
     pub fn put_total(&self, account_id: &str, total: Total) {
         let mut t = self.tables.lock().unwrap();
         t.totals.insert(account_id.to_string(), total);
+    }
+
+    /// The accounts asked to be deleted. Nothing here deletes them.
+    pub fn deletions(&self) -> Vec<String> {
+        let t = self.tables.lock().unwrap();
+        t.deletions.iter().cloned().collect()
     }
 }
 
@@ -126,6 +133,7 @@ impl Store for MemoryStore {
                 }
                 WriteOp::DeleteConnection { connection_id, .. } => format!("ws:{connection_id}"),
                 WriteOp::PutRound(f) => format!("stats:{}:{}", f.account_id, f.sort_key()),
+                WriteOp::RequestDeletion { account_id } => format!("deletion:{account_id}"),
             };
             if !keys.insert(key.clone()) {
                 return Err(GameError::Invalid(format!(
@@ -175,7 +183,9 @@ impl Store for MemoryStore {
                         .get(id)
                         .is_some_and(|s| s.version == *expected_version),
                 )?,
-                WriteOp::CreateConnection(_) | WriteOp::PutRound(_) => {}
+                WriteOp::CreateConnection(_)
+                | WriteOp::PutRound(_)
+                | WriteOp::RequestDeletion { .. } => {}
                 WriteOp::PutConnection {
                     item,
                     expected_version,
@@ -218,6 +228,9 @@ impl Store for MemoryStore {
                 WriteOp::PutRound(f) => {
                     let rounds = t.rounds.entry(f.account_id.clone()).or_default();
                     rounds.insert(f.sort_key(), f);
+                }
+                WriteOp::RequestDeletion { account_id } => {
+                    t.deletions.insert(account_id);
                 }
             }
         }

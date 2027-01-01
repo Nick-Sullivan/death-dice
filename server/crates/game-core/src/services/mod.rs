@@ -1,6 +1,7 @@
 //! What the game does in response to each request: one function per action, grouped by what it
 //! changes (`websocket`, `session`, `game_state`), `progress` for an account's stats, `unlocks` for achievements, and `bugs` for bug reports. The rules live in `crate::rules`.
 
+pub mod account;
 pub mod bugs;
 pub mod game_state;
 pub mod progress;

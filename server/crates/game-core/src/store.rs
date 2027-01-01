@@ -44,6 +44,10 @@ pub enum WriteOp {
     },
     /// A finished round, for one account's stats. Its key is the round's, so writing it again changes nothing.
     PutRound(Fact),
+    /// Someone asked for their account to be deleted. Asking again changes nothing but the time.
+    RequestDeletion {
+        account_id: String,
+    },
 }
 
 /// Work to do only once the transaction has been written.

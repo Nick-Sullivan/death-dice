@@ -1,9 +1,10 @@
 """Makes the Parquet files that the Rust replay's tests read (server/crates/history-replay/tests/files.rs),
 with the history Lambda's own writer. Run it again if the schema changes:
 
-    python tests/unit_tests/history/make_history_files.py
+    mise run server:fixtures
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ sys.path.insert(0, str(ROOT / 'lambda/history/layer/python'))
 import pyarrow as pa  # noqa: E402
 import pyarrow.parquet as pq  # noqa: E402
 from history_schema import to_table  # noqa: E402
+from transformer import MessageTransformer  # noqa: E402
 
 FOLDER = ROOT / 'server/crates/history-replay/tests/fixtures'
 
@@ -61,10 +63,30 @@ def round_of(joes_roll):
     ]
 
 
+def server_items():
+    return ROOT / 'server/crates/game-core/tests/fixtures/every_field.json'
+
+
+def history_of(items):
+    """The tables that the Transform Lambda makes from the game server's DynamoDB items."""
+    transformer = MessageTransformer()
+    events = [{'eventName': 'MODIFY', 'dynamodb': {'NewImage': item}} for item in items]
+    transformer.load_messages([{'Body': json.dumps(e)} for e in events])
+    return [to_table(g.table_name, g.events) for g in transformer.get_transformed_messages()]
+
+
+def every_field():
+    """A game with every field the server can write."""
+    return history_of(json.loads(server_items().read_text())[:1])[0]
+
+
 def main():
     FOLDER.mkdir(exist_ok=True)
+    pq.write_table(every_field(), FOLDER / 'every_field.parquet')
     pq.write_table(to_table('Game', round_of(roll(6, 5, perfect=True))), FOLDER / 'current.parquet')
-    pq.write_table(to_table('Game', round_of(roll(6, 5))), FOLDER / 'before_perfect.parquet')
+    # From before the schema had `perfect`, so today's writer can't make it again: keep the one there is
+    if not (FOLDER / 'before_perfect.parquet').exists():
+        pq.write_table(to_table('Game', round_of(roll(6, 5))), FOLDER / 'before_perfect.parquet')
     # No schema, nothing rolled and nobody watching all day
     old = [
         write(1, False, [seat('joe', 0, '', []), seat('pete', 0, '', [])], [], number=float),

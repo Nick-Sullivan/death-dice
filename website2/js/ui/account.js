@@ -1,9 +1,10 @@
-// In the app only: who you're logged in as, your lifetime stats, logging out, and for developers the
+// In the app only: who you're logged in as, your lifetime stats, your account (logging out), and for developers the
 // server the app points at.
 
 import { $, esc } from './dom.js';
 import { modal } from './overlays.js';
 
+const DOCS = 'https://github.com/Nick-Sullivan/death-dice/blob/main/docs';
 const DEATH_DICE = ['-', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd%'];
 
 /** Rows of the stats panel: [label, value] from the server's counts (missing ones are 0). */
@@ -63,19 +64,42 @@ export function serverChoice(servers) {
   return `<div class="server"><span>Server</span><div class="tabs">${buttons}</div></div>`;
 }
 
+/** Logging out, and what Google Play wants reachable in the app. The policy opens in the phone's browser. */
+function accountPanel(host, email, onDelete) {
+  modal(`<h2>Account</h2><p class="email">${esc(email)}</p>
+    <div class="btnrow"><button class="btn alt" id="bLogOut">Log out</button></div>
+    <div class="links"><a href="${DOCS}/privacy-policy.md">Privacy policy</a><button id="bDelete">Delete account</button></div>`);
+  $('#bLogOut').onclick = () => host.logOut().catch(() => {});
+  $('#bDelete').onclick = () => deletePanel(host, email, onDelete);
+}
+
+/** onDelete(): asks the game server to delete your account. */
+function deletePanel(host, email, onDelete) {
+  modal(`<h2>Delete account</h2><p class="email">${esc(email)}</p>
+    <p>Your login, stats and unlocks will be deleted within a day, and your name removed from past games. This can't be undone.</p>
+    <p class="err" id="delErr" role="alert"></p>
+    <div class="btnrow"><button class="btn" id="bDeleteSure">Delete account</button><button class="btn alt" data-close>Cancel</button></div>`);
+  const sure = $('#bDeleteSure'), err = $('#delErr');
+  sure.onclick = async () => {
+    sure.disabled = true; err.textContent = '';
+    try { await onDelete(); } catch (e) { err.textContent = e.message; sure.disabled = false; return; }
+    host.logOut().catch(() => {});
+  };
+}
+
 /** The "logged in as" box on the lobby card. Unlocks moves into it, next to your stats. */
-export async function showAccount(host, progress) {
+export async function showAccount(host, progress, onDelete) {
   const box = $('#acctBox');
   const account = await host.account();
   if (!account?.email) return;
-  box.innerHTML = `<span>Logged in as <b>${esc(account.email)}</b></span>
-    <div class="acts"><button class="btn alt" id="bStats">Stats</button><button class="btn" id="bLogOut">Log out</button></div>
+  box.innerHTML = `<div class="who"><b>${esc(account.email)}</b><button id="bAccount">Account</button></div>
+    <div class="acts"><button class="btn alt" id="bStats">Stats</button></div>
     ${serverChoice(account.servers)}`;
   box.hidden = false;
   $('#bStats').after($('#bLook'));
   $('#lookRow').hidden = true;
   $('#bStats').onclick = () => statsPanel(progress);
-  $('#bLogOut').onclick = () => host.logOut().catch(() => {});
+  $('#bAccount').onclick = () => accountPanel(host, account.email, onDelete);
   for (const b of box.querySelectorAll('[data-server]')) {
     b.onclick = () => { if (b.getAttribute('aria-pressed') !== 'true') host.useServer(b.dataset.server).catch(() => {}); };
   }

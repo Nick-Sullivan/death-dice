@@ -22,7 +22,7 @@ Where it goes:
 Keeping it safe:
 
 - **Security.** Everything is encrypted on its way between your device and the servers. The stored data is private.
-- **Deleting your data.** You can [delete your account](delete-account.md) and its data at any time. Games you played without logging in aren't linked to you by anything but the nickname you typed, so they stay as they are.
+- **Deleting your data.** You can [delete your account](delete-account.md) and its data at any time. Backup copies go within 30 days after that. Games you played without logging in aren't linked to you by anything but the nickname you typed, so they stay as they are.
 - **Age.** Death Dice is for adults. It isn't meant for anyone under 18.
 
 If you have questions about this policy, contact: **nick.dave.sullivan@gmail.com**

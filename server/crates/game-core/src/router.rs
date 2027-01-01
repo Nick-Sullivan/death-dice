@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::error::{GameError, Result};
 use crate::models::public_player_id;
-use crate::services::{Services, bugs, game_state, progress, session, websocket};
+use crate::services::{Services, account, bugs, game_state, progress, session, websocket};
 use crate::timing::{self, ms};
 
 /// Every websocket route. API Gateway drops an action it has no route for, so each of these must also be in
@@ -32,6 +32,7 @@ pub const ROUTES: &[&str] = &[
     "drank",
     "getProgress",
     "reportBug",
+    "deleteAccount",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -187,11 +188,10 @@ impl Router {
             // Everything else acts on the session bound to this connection, never a sessionId in the body.
             "destroySession" | "setNickname" | "setLook" | "createGame" | "joinGame"
             | "newRound" | "rollDice" | "startSpectating" | "stopSpectating" | "imBack"
-            | "kick" | "subOut" | "drank" | "getProgress" | "reportBug" => {
+            | "kick" | "subOut" | "drank" | "getProgress" | "reportBug" | "deleteAccount" => {
                 let data = match route.as_str() {
-                    "setNickname" | "setLook" | "joinGame" | "kick" | "reportBug" => {
-                        Some(data(&body)?)
-                    }
+                    "setNickname" | "setLook" | "joinGame" | "kick" | "reportBug"
+                    | "deleteAccount" => Some(data(&body)?),
                     // optional: the website and the app send none
                     "createGame" | "rollDice" | "getProgress" => data(&body).ok(),
                     _ => None,
@@ -257,6 +257,10 @@ impl Router {
                         let data = data.unwrap_or_default();
                         let bytes = data.get("bytes").and_then(Value::as_i64).unwrap_or(0);
                         bugs::report_bug(s, sid, cid, bytes).await?
+                    }
+                    "deleteAccount" => {
+                        let account = account_in(s, &data.unwrap_or_default());
+                        account::request_deletion(s, cid, account).await?
                     }
                     _ => unreachable!(),
                 }

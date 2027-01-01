@@ -153,6 +153,28 @@ if [ "$usage_dry_run" = "true" ]; then dry="--dry-run"; fi
 python lambda/analytics/script/invoke_replay.py --env ${usage_env} $dry
 '''
 
+[tasks."analytics:delete-account"]
+description = "Delete the account of a player who emailed to ask (docs/handling-deletion-requests.md). Only finds it, without --yes"
+quiet = true
+usage = '''
+arg "<env>" { choices "stage" "production" }
+arg "<email>" help="The email they log in with"
+flag "--yes" help="Delete it, within a day. It can't be undone"
+'''
+run = '''
+yes=""
+if [ "$usage_yes" = "true" ]; then yes="--yes"; fi
+python lambda/history/script/delete_account.py "${usage_env}" "${usage_email}" $yes
+'''
+
+[tasks."server:fixtures"]
+description = "Remake the files that test the game server, history and stats together, after changing what the server saves"
+quiet = true
+run = '''
+UPDATE_FIXTURES=1 cargo test -q --manifest-path server/Cargo.toml -p game-core --test every_field
+python tests/unit_tests/history/make_history_files.py
+'''
+
 [tasks."website2:test"]
 description = "Run website2's unit tests (node --test; offline)"
 dir = "website2"

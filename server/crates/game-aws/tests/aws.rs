@@ -326,6 +326,22 @@ mod stats_table {
         assert!((29.9..30.1).contains(&days));
     }
 
+    #[test]
+    fn a_request_to_delete_an_account_is_kept_apart_from_its_stats() {
+        let op = WriteOp::RequestDeletion {
+            account_id: "joe".into(),
+        };
+        let item = transact_item(&op, TABLE, WS_TABLE, STATS_TABLE);
+        let put = item.put().unwrap();
+        assert_eq!(put.table_name(), STATS_TABLE);
+        // (lambda/history/layer/python/account_deletion.py reads these)
+        assert_eq!(put.item()["account_id"].as_s().unwrap(), "#delete");
+        assert_eq!(put.item()["sk"].as_s().unwrap(), "joe");
+        let at: i64 = put.item()["requested_at"].as_n().unwrap().parse().unwrap();
+        assert!((chrono::Utc::now().timestamp() - at).abs() < 60);
+        assert!(!put.item().contains_key("expires_at"));
+    }
+
     #[tokio::test]
     async fn an_accounts_total_and_rounds_are_read_together() {
         let round = |day| {

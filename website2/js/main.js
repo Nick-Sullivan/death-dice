@@ -528,6 +528,13 @@ const myProgress = () => withServer(async (via) => {
   return (await via.request('getProgress', idToken ? { idToken } : {})).data;
 });
 
+/** Asks the server to delete your account. */
+const deleteAccount = () => withServer(async (via) => {
+  const idToken = await app.token();
+  if (!idToken) throw new Error("Couldn't check your login. Try again.");
+  await via.request('deleteAccount', { idToken });
+});
+
 // ---------- Reporting a bug ----------
 function reportBug() {
   // As it is now, not when they've finished typing
@@ -604,7 +611,7 @@ document.fonts?.load('16px "Press Start 2P"').then(() => table.redrawNames()).ca
 if (!serverUrl()) lobby.show("Can't find the game server (js/terraform.js is missing).");
 else {
   lobby.show('', resumable());
-  showAccount(app, myProgress);
+  showAccount(app, myProgress, deleteAccount);
   // this tab was already in a game (a reload): straight back in
   if (net.sessionId) net.connect().catch(() => {});
 }

@@ -1,10 +1,13 @@
 //! Real Parquet files, made by `tests/unit_tests/history/make_history_files.py` with the history Lambda's
 //! own writer. That script says what's in them.
 
+use game_core::attr::Item;
+use game_core::models::GameState;
+use game_core::progress::GameWrite;
 use game_core::progress::replay::Replay;
 use history_replay::file::game_writes;
 
-fn read(name: &str) -> Vec<game_core::progress::GameWrite> {
+fn read(name: &str) -> Vec<GameWrite> {
     let path = format!(
         "{}/tests/fixtures/{name}.parquet",
         env!("CARGO_MANIFEST_DIR")
@@ -37,4 +40,28 @@ fn a_file_from_2023() {
     let facts = Replay::default().day(writes);
     assert_eq!(facts.len(), 1);
     assert_eq!(facts[0].played.as_ref().unwrap().win_counter, 1);
+}
+
+/// The same game as the server saved it and after a trip through the history Lambda: it has to count the same.
+#[test]
+fn a_game_with_every_field_counts_the_same_live_and_from_history() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../game-core/tests/fixtures/every_field.json"
+    );
+    let items: Vec<Item> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let live = GameWrite::from(&GameState::from_item(&items[0]).unwrap());
+    let history = read("every_field").remove(0);
+    // A round counts as it finishes, so each needs the version before
+    let facts = |after: GameWrite| {
+        let before = GameWrite {
+            round_finished: Some(false),
+            version: after.version.map(|v| v - 1),
+            ..after.clone()
+        };
+        Replay::default().day(vec![before, after])
+    };
+    let counted = facts(history);
+    assert_eq!(counted.len(), 3);
+    assert_eq!(counted, facts(live));
 }

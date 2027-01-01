@@ -74,11 +74,14 @@ module "game_database" {
 # Whenever the game state changes, we save it to S3
 
 module "game_history" {
-  source         = "./../../modules/game_history"
-  lambda_folder  = "${path.root}/../../../lambda/history"
-  aws_account_id = var.aws_account_id
-  prefix         = var.prefix
-  prefix_lower   = var.prefix_lower
-  s3_name        = var.s3_database_history_name
-  stream_arn     = module.game_database.stream_arn
+  source               = "./../../modules/game_history"
+  lambda_folder        = "${path.root}/../../../lambda/history"
+  aws_account_id       = var.aws_account_id
+  prefix               = var.prefix
+  prefix_lower         = var.prefix_lower
+  s3_name              = var.s3_database_history_name
+  stream_arn           = module.game_database.stream_arn
+  stats_table_arn      = module.game_database.stats_table_arn
+  stats_table_name     = module.game_database.stats_table_name
+  cognito_user_pool_id = var.cognito_user_pool_id
 }

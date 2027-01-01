@@ -102,7 +102,7 @@ for i in $(seq 1 40); do s=$("$ADB" -s emulator-5554 shell getprop sys.boot_comp
 ## Smoke test after a change
 
 Log in → the lobby says who's logged in → Stats → host a game → roll → back button opens the
-menu → leave → log out. For server-switching changes, in the Play build as a `developers` account: Server → Stage
+menu → leave → Account → Log out. For server-switching changes, in the Play build as a `developers` account: Server → Stage
 (stage's login screen, or straight in) → Server → Production.
 
 ## Release builds

@@ -41,6 +41,29 @@ resource "aws_s3_bucket_acl" "history" {
   acl    = "private"
 }
 
+// Deleting an account rewrites history files (docs/handling-deletion-requests.md). If that ever goes wrong, the
+// old versions are here for 30 days.
+
+resource "aws_s3_bucket_versioning" "history" {
+  bucket = aws_s3_bucket.history.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "history" {
+  depends_on = [aws_s3_bucket_versioning.history]
+  bucket     = aws_s3_bucket.history.id
+  rule {
+    id     = "DeleteOldVersions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
+}
+
 resource "aws_s3_bucket_metric" "history" {
   bucket = aws_s3_bucket.history.bucket
   name   = "EntireBucket"

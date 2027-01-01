@@ -184,6 +184,31 @@ APP = """window.DeathDiceApp = { postMessage(text) {
 } };"""
 
 
+def test_website2_deleting_an_account_asks_first_then_logs_out(browser: Browser):
+    def open_panel(token):
+        script = APP.replace("token: {}", token) + "window.asked = [];"
+        script = script.replace("const data =", "window.asked.push(type); const data =")
+        p = Player(browser, "AVERAGE_JOE", size=(412, 860), touch=True, script=script)
+        p.page.click("#bAccount")
+        p.page.click("#bDelete")
+        return p
+
+    # Without a good login, nothing is deleted and they stay logged in
+    p = open_panel("token: {}")
+    p.page.click("#bDeleteSure")
+    p.page.wait_for_function("document.querySelector('#delErr').textContent !== ''")
+    assert p.page.is_enabled("#bDeleteSure")
+    assert "logout" not in p.page.evaluate("window.asked")
+    p.page.click(".modal .btn[data-close]")
+    assert not p.page.is_visible(".modal")
+
+    if not os.environ.get("DD_URL"):
+        return  # only the local server takes a made-up login
+    p = open_panel("token: { idToken: 'delete-test-joe' }")
+    p.page.click("#bDeleteSure")
+    p.page.wait_for_function("window.asked.includes('logout')")
+
+
 def test_website2_stats_count_a_round_as_it_ends(browser: Browser):
     if not os.environ.get("DD_URL"):
         pytest.skip("only the local server takes a made-up login")
@@ -382,6 +407,12 @@ def test_website2_top_bar_menu_and_invite(browser: Browser):
         if script:
             p.page.wait_for_selector("#acctBox #bStats")
         assert p.page.is_visible("#bStats") == bool(script), "stats are for logged-in players"
+        assert p.page.is_visible("#bAccount") == bool(script)
+        if script:
+            p.page.click("#bAccount")
+            assert p.page.is_visible("#bLogOut")
+            assert p.page.locator(".modal .links > *").all_inner_texts() == ["Privacy policy", "Delete account"]
+            p.page.click("[data-close]")
         assert p.page.is_visible("#acctBox #bLook") == bool(script) and p.page.is_visible("#bLook")
         code = p.host()
         tops[name] = p.page.locator("#codeBtn").bounding_box()["y"]

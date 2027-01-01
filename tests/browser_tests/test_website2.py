@@ -232,6 +232,145 @@ def test_website2_looking_at_stats_keeps_the_game_you_can_resume(browser: Browse
     assert joe.dd("d.view.game.code") == code
 
 
+class BigScreen(Player):
+    """A TV: it needs no name, and its side panel has everyone's scores."""
+
+    def __init__(self, browser: Browser, query: str = "", size=(1280, 720)):
+        self.context = browser.new_context(viewport={"width": size[0], "height": size[1]})
+        self.name = "Big screen"
+        self.page = self.open(query)
+
+    def start(self) -> str:
+        self.page.click("#bScreen")
+        self.page.click("#bScreenNew")
+        self.in_game()
+        return self.page.inner_text("#bigSide .join b")
+
+    def join(self, code: str):
+        self.page.click("#bScreen")
+        self.page.fill("#codeIn", code)
+        self.page.click("#joinForm button")
+        self.in_game()
+
+    def scores(self):
+        rows = self.page.locator("#bigSide li").all()
+        return sorted(tuple(r.locator(s).inner_text() for s in (".n", ".t", ".r")) for r in rows)
+
+
+def areas(p: Player) -> list[str]:
+    """Whose areas this page draws."""
+    return sorted(
+        p.dd("d.table.order.map((id) => d.view.game.players.find((p) => p.id === id)?.name || id)"),
+    )
+
+
+def test_website2_a_big_screen_starts_a_game_and_phones_show_only_their_own_dice(browser: Browser):
+    tv = BigScreen(browser)
+    code = tv.start()
+    assert tv.page.is_hidden("#bar") and tv.page.is_hidden("#controls")
+    assert tv.page.locator("#bigSide .qr svg").bounding_box()["width"] > 100
+    joe, lucky = Player(browser, "AVERAGE_JOE"), Player(browser, "LUCKY_JOE")
+    both = ["AVERAGE_JOE", "LUCKY_JOE"]
+    for p in (joe, lucky):
+        p.join(code)
+    for p in (tv, joe, lucky):
+        p.wait("d.view.game.players.length === 2")
+    assert (areas(tv), areas(joe), areas(lucky)) == (both, both[:1], both[1:])
+
+    joe.start_round()
+    for p in (joe, lucky):
+        p.wait("d.view.game.roundId === 1")
+        p.roll_until_done()
+    tv.wait("d.view.game.roundFinished && d.idle()")
+    tv.page.wait_for_selector("#bigSide li.win")
+    assert tv.scores() == [("AVERAGE_JOE", "3", "Drink"), ("LUCKY_JOE", "17", "Winner, Streak 1")]
+    assert tv.page.locator("#labels .score:visible").count() == 0, "nothing covers the dice"
+
+    # A reload, and it's the big screen again
+    tv.page.reload()
+    tv.in_game()
+    tv.page.wait_for_selector("#bigSide li.win")
+    assert areas(tv) == both and tv.scores()[1][:2] == ("LUCKY_JOE", "17")
+
+
+def test_website2_a_big_screen_joins_a_game_and_leaves_it(browser: Browser):
+    joe, pete = Player(browser, "AVERAGE_JOE"), Player(browser, "AVERAGE_PETE")
+    code = joe.host()
+    pete.join(code)
+    both = ["AVERAGE_JOE", "AVERAGE_PETE"]
+    joe.wait("d.view.game.players.length === 2")
+    joe.start_round()
+    joe.roll_until_done()
+    joe.wait("d.idle()")
+    assert areas(joe) == both
+
+    tv = BigScreen(browser, f"join={code}")
+    tv.page.click("#bScreen")
+    assert tv.page.input_value("#codeIn") == code, "from the invite link"
+    tv.page.click("#joinForm button")
+    tv.in_game()
+    for p in (joe, pete):
+        p.wait("d.view.game.bigScreen && d.table.order.length === 1")
+    assert (areas(tv), areas(joe), areas(pete)) == (both, both[:1], both[1:])
+    assert ("AVERAGE_JOE", "3", "") in tv.scores()
+    joe.page.click("#bMenu")
+    assert "Watching" not in joe.page.inner_text(".modal"), "a screen isn't someone watching"
+    joe.page.click("[data-close]")
+
+    tv.page.click("#bsLeave")
+    tv.page.wait_for_selector("#lobby:not([hidden])")
+    assert tv.page.is_hidden("#bigSide") and tv.page.locator("#bResume").count() == 0
+    for p in (joe, pete):
+        p.wait("!d.view.game.bigScreen && d.table.order.length === 2")
+        assert areas(p) == both
+
+
+def test_website2_phones_dont_give_away_what_the_big_screen_hasnt_shown(browser: Browser):
+    tv = BigScreen(browser)
+    code = tv.start()
+    joe, pool = Player(browser, "AVERAGE_JOE"), Player(browser, "POOL")
+    for p in (joe, pool):
+        p.join(code)
+    joe.wait("d.view.game.players.length === 2")
+    joe.start_round()
+    pool.wait("d.view.game.roundId === 1")
+    joe.roll_until_done()
+    tv.page.evaluate("""() => {
+        const T = window.__dd.table, roll = T.roll.bind(T);
+        T.roll = (pid, dice, how) => {
+            window.throwMs = (how.sim.frames.length - 1) / how.sim.hz * 1000;
+            return roll(pid, dice, how);
+        };
+    }""")
+    # When this phone heard the last throw, and when it first said how that came out
+    joe.page.evaluate("""() => {
+        const d = window.__dd; window.heard = {}; window.shown = {};
+        const note = (o, k) => { o[k] ??= performance.now(); };
+        const look = () => {
+            if (d.view.game.roundFinished) {
+                note(window.heard, 'end');
+                if (!document.querySelector('#bNew').hidden) note(window.shown, 'next');
+                if (document.querySelector('#ann')) note(window.shown, 'result');
+                if (/jump in/i.test(document.querySelector('#toasts')?.innerText || '')) note(window.shown, 'stamp');
+            }
+            requestAnimationFrame(look);
+        };
+        look();
+    }""")
+    pool.roll_until_done()
+    joe.page.wait_for_function("window.shown.next && window.shown.result && window.shown.stamp")
+    heard, shown = joe.dd("window.heard.end"), joe.dd("window.shown")
+    frames = tv.dd("window.throwMs")
+    assert frames > 300
+    assert all(at - heard >= frames - 50 for at in shown.values()), (heard, shown, frames)
+
+
+def test_website2_big_screen_is_only_offered_on_a_big_screen(browser: Browser):
+    for size, script, offered in (((1280, 720), "", True), ((412, 860), "", False), ((1280, 720), APP, False)):
+        p = Player(browser, "AVERAGE_JOE", size=size, script=script)
+        assert p.page.is_visible("#bScreen") == offered
+
+
 def test_website2_top_bar_menu_and_invite(browser: Browser):
     """The bar's place under a phone's status bar, in a browser and in the app, and what's behind it."""
     tops = {}
@@ -655,3 +794,22 @@ def test_website2_dice_bounce_where_you_see_an_edge(browser: Browser, players: i
     wrong = throw_paths.not_at_an_edge(found)
     assert not wrong, f"{len(wrong)} of {len(found)} bounces weren't at an edge"
     assert sum(b["kick"] for b in found) <= 1, "landing kicks are rare, or the edges are off"
+
+
+def test_website2_dice_bounce_at_the_edges_on_a_big_screen(browser: Browser):
+    """Its areas are other shapes than a phone's, and its pixels other sizes."""
+    tv = BigScreen(browser)
+    code = tv.start()
+    everyone = [Player(browser, "AVERAGE_GREG") for _ in range(3)]
+    for p in everyone:
+        p.join(code)
+    tv.wait("d.view.game.players.length === 3")
+    throw_paths.record(tv.page)
+    everyone[0].start_round()
+    for p in everyone:
+        p.wait("d.view.game.roundId === 1 && d.canRoll()")
+        p.dd("d.roll(1)")
+    tv.wait("window.throws.length === 3 && d.idle()")
+    found = throw_paths.bounces(tv.page)
+    assert len(found) >= 3
+    assert not throw_paths.not_at_an_edge(found)

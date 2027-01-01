@@ -9,9 +9,10 @@ const letters = (text) => text.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 const isCode = (code) => /^[A-Z]{4}$/.test(code);
 
 export class Lobby {
-  /** onHost(), onJoin(code), onResume(): called with your name checked and saved. */
-  constructor({ onHost, onJoin, onResume }) {
-    Object.assign(this, { onHost, onJoin, onResume });
+  /** onHost(), onJoin(code), onResume(): called with your name checked and saved. onScreen(code): this device is
+   *  to be the big screen, for a new game ('') or one that's already going. It needs no name. */
+  constructor({ onHost, onJoin, onResume, onScreen }) {
+    Object.assign(this, { onHost, onJoin, onResume, onScreen });
     $('#nameIn').value = profile.name;
     $('#bHost').onclick = () => { if (this.takeName()) onHost(); };
     $('#bJoin').onclick = () => {
@@ -19,6 +20,7 @@ export class Lobby {
       if (this.invite) onJoin(this.invite);
       else this.askCode();
     };
+    $('#bScreen').onclick = () => this.askScreen();
     this.code = '';   // the last code typed, for another go at it
     const invite = letters(new URLSearchParams(location.search).get('join') || '');
     this.setInvite(isCode(invite) ? invite : '');
@@ -31,22 +33,31 @@ export class Lobby {
   }
 
   askCode() {
-    modal(`<h2>Join a game</h2>
+    this.codePanel('<h2>Join a game</h2>', this.code, this.onJoin);
+    $('#codeIn').focus(); $('#codeIn').select();
+  }
+  askScreen() {
+    this.codePanel(`<h2>Big screen</h2><p>Shows everyone's dice on this screen while you play on your phones.</p>
+      <button class="btn wide" id="bScreenNew">Start a game</button><h3>Or join one</h3>`, this.code || this.invite, this.onScreen);
+    $('#bScreenNew').onclick = () => { closeLayer(); this.onScreen(''); };
+  }
+  /** A panel (heading: HTML) that asks for a game's code. */
+  codePanel(heading, code, onCode) {
+    modal(`${heading}
       <form id="joinForm" class="joinrow">
-        <input id="codeIn" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="CODE" aria-label="Game code" value="${esc(this.code)}">
+        <input id="codeIn" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="CODE" aria-label="Game code" value="${esc(code)}">
         <button class="btn">Join</button>
       </form><p id="joinErr" class="err" role="alert"></p>`);
     const input = $('#codeIn');
     input.addEventListener('input', () => { input.value = letters(input.value); });
     $('#joinForm').onsubmit = (e) => {
       e.preventDefault();
-      const code = letters(input.value);
-      if (!isCode(code)) { $('#joinErr').textContent = 'Game codes are 4 letters.'; input.focus(); return; }
-      this.code = code;
+      const typed = letters(input.value);
+      if (!isCode(typed)) { $('#joinErr').textContent = 'Game codes are 4 letters.'; input.focus(); return; }
+      this.code = typed;
       closeLayer();
-      this.onJoin(code);
+      onCode(typed);
     };
-    input.focus(); input.select();
   }
 
   /** resumable: { code } of a game a closed tab can go back to, or null. */
@@ -63,7 +74,7 @@ export class Lobby {
 
   /** Waiting for the server: the dice roll in place of the card. text says what for, to screen readers. */
   busy(on, text = '') {
-    for (const b of [$('#bHost'), $('#bJoin'), $('#bResume')]) if (b) b.disabled = on;
+    for (const b of [$('#bHost'), $('#bJoin'), $('#bScreen'), $('#bResume')]) if (b) b.disabled = on;
     if (on) this.error('');
     $('#lobbyBusy').hidden = !on; $('#lobbyBusy').alt = text;
     $('#lobby .card').classList.toggle('busy', on);

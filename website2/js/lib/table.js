@@ -133,6 +133,13 @@ export class Table {
     if (this.order.length) this.layout(this.order, this.me);
   }
 
+  /** Draw in finer or chunkier pixels (until the next resize): small dice need fine ones for their pips to show. */
+  setPix(pix) {
+    if (pix === this.pix) return;
+    this.pix = pix;
+    this.renderer.setSize(Math.ceil(this.cssW / pix), Math.ceil(this.cssH / pix), false);
+  }
+
   /** Screen y (CSS px) -> table z, on the felt. */
   zAt(py) { return -this.D / 2 + (py / this.cssH) * this.D; }
 

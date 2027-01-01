@@ -8,10 +8,16 @@ import { qrcode } from '../../vendor/qrcode.js';
 export function inviteLink(code) { return `${location.origin}${location.pathname}?join=${code}`; }
 
 /** A QR code of text, as SVG: dark on white, with the clear border cameras need. */
-function qrSvg(text) {
+export function qrSvg(text) {
   const qr = qrcode(0, 'M');   // (0: the smallest size that fits)
   qr.addData(text); qr.make();
   return qr.createSvgTag({ cellSize: 1, margin: 4, scalable: true, alt: 'QR code of the link' });
+}
+
+/** Who's in the game but not playing, and why (HTML), or ''. */
+export function watchingLine(game) {
+  const why = (s) => (s.returning ? ' (back next round)' : s.benched ? ' (benched)' : s.kicked ? ' (kicked)' : '');
+  return game.spectators.length ? `<p class="small">Watching: ${esc(game.spectators.map((s) => s.name + why(s)).join(', '))}</p>` : '';
 }
 
 export function invitePanel(code) {
@@ -63,8 +69,6 @@ export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onSha
   const mine = game.players.find((p) => p.id === me);
   const shown = (p) => (game.mrEleven === p.id ? 'Mr Eleven' : p.name);
   const players = game.players.map((p) => `<div class="prow"><span class="n">${esc(shown(p))}${p.id === me ? ' (you)' : ''}${p.connected === false ? ' <span class="off">offline</span>' : ''}</span>${p.id === me ? '' : `<button class="btn alt" data-kick="${esc(p.id)}" aria-label="Kick ${esc(shown(p))}">Kick</button>`}</div>`).join('');
-  const why = (s) => (s.returning ? ' (back next round)' : s.benched ? ' (benched)' : s.kicked ? ' (kicked)' : '');
-  const watching = game.spectators.length ? `<p class="small">Watching: ${esc(game.spectators.map((s) => s.name + why(s)).join(', '))}</p>` : '';
   modal(`<h2>Menu</h2>
     <div class="menugrid"><button class="btn alt" id="mScores">Scores</button>
     <button class="btn alt" id="mSound">Sound: ${soundOn ? 'on' : 'off'}</button>
@@ -73,7 +77,7 @@ export function menuPanel({ game, me, onScores, soundOn, onSound, shakeOn, onSha
     <button class="btn alt" id="mName">Change name</button>
     <button class="btn alt" id="mRules">Rules</button>
     <button class="btn alt" id="mBug">Report bug</button></div>
-    <h3>Players</h3>${players}${watching}
+    <h3>Players</h3>${players}${watchingLine(game)}
     <div class="btnrow">${mine ? `<button class="btn alt" id="mSub" ${mine.subbingOut ? 'disabled' : ''}>${mine.subbingOut ? 'Out next round' : 'Sub out'}</button>` : ''}
     <button class="btn" id="mLeave">Leave game</button></div>`);
   document.getElementById('mScores').onclick = onScores;

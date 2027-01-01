@@ -16,7 +16,7 @@ import { serverUrl } from './config.js';
 import { ServerNet } from './net.js';
 import { Log } from './log.js';
 import { sendReport } from './bugs.js';
-import { ServerGame, total } from './game.js';
+import { ServerGame, shownIds, total } from './game.js';
 import { RESULTS, BIG, INSTANT, label, elevenLine } from './outcomes.js';
 import { profile, saveProfile, myLook } from './profile.js';
 import { $, esc, sleep } from './ui/dom.js';
@@ -26,6 +26,7 @@ import { RollButton } from './ui/roll-button.js';
 import { Lobby } from './ui/lobby.js';
 import { invitePanel, scoresPanel, menuPanel } from './ui/panels.js';
 import { unlocksPanel, unlocksLabel, earnedToast } from './ui/unlocks.js';
+import { drawBigScreen } from './ui/big-screen.js';
 import { namePanel } from './ui/name.js';
 import { bugPanel } from './ui/bug.js';
 import { takePicture } from './ui/picture.js';
@@ -49,7 +50,7 @@ const NEW_ROUND_SOUNDS = [
 
 const sound = new Sound(NEW_ROUND_SOUNDS);
 sound.on = profile.sound;
-const table = new Table($('#table'), { onHit: (strength, mine) => sound.hit(strength, mine) });
+const table = new Table($('#table'), { onHit: (strength, mine) => sound.hit(strength, mine || onScreen()) });
 const labels = new Labels(table, $('#labels'));
 const net = new ServerNet(serverUrl());
 log.watchNet(net);
@@ -63,6 +64,13 @@ let roundSeq = 0;           // goes up each new round, so late callbacks from th
 const landed = {};          // pid -> how many of their dice have landed on this phone
 const settleQ = [];         // things to do once every die on the table has stopped
 const settle = (fn) => settleQ.push(fn);
+const away = new Map();     // pid -> their throw playing on the big screen and not here (a promise)
+
+/** Whether this page is the big screen: it shows everyone, and nobody plays on it. */
+const onScreen = () => !!view?.game.isScreen;
+// Dice still moving, here or on the big screen: a phone mustn't give away what the big screen hasn't shown
+const rolling = (pid) => table.isRolling(pid) || away.has(pid);
+const idle = () => table.isIdle() && !away.size;
 
 const me = () => net.playerId;
 const myPlayer = () => view?.game.players.find((p) => p.id === me());
@@ -76,7 +84,8 @@ const serverGame = new ServerGame({
 net.on('message', (m) => {
   if (m.action !== 'gameState' || !m.data || leaving || net.closed) return;
   if (!playing) enterGame();
-  net.remember({ code: m.data.gameId });   // so a closed tab can come back to this game
+  // so a closed tab can come back to this game (a big screen has no player to come back as)
+  if (!m.data.spectators?.some((s) => s.screen && s.id === me())) net.remember({ code: m.data.gameId });
   for (const ev of serverGame.update(m.data)) {
     if (ev.t === 'newRound') onNewRound();
     else if (ev.t === 'roll') onRoll(ev);
@@ -101,15 +110,18 @@ function onNewRound() {
 function onState(next) {
   const before = view;
   view = next;
-  const ids = next.game.players.map((p) => p.id);
-  if (!before || table.order.join() !== ids.join()) table.layout(ids, me());
+  showScreen(next.game.isScreen);
+  const ids = shownIds(next.game, me());
+  if (!before || table.order.join() !== ids.join()) table.layout(ids, onScreen() ? null : me());
   for (const p of next.game.players) {
+    if (!ids.includes(p.id)) { landed[p.id] = p.rolls.flat().length; continue; }
     table.setName(p.id, shown(p));
     table.setMat(p.id, p.mat);
     if (table.isRolling(p.id)) continue;   // (it lands on these dice; the roll's own callback catches up)
     table.sync(p.id, p.rolls.flat(), p.skins, p.rest);
     landed[p.id] = p.rolls.flat().length;
   }
+  fitInsets();
   if (before) announceKicks(before.game.spectators, next.game.spectators);
   settle(updatePlates);
   settle(applyFlames);
@@ -126,12 +138,22 @@ function announceKicks(before, now) {
 /** Once the dice have stopped and every total shows, give people a moment to take the numbers in. */
 const afterNumbers = (fn) => { const seq = roundSeq; settle(() => setTimeout(() => { if (seq === roundSeq && view) fn(); }, 700)); };
 
+/** A throw this phone doesn't draw, because the big screen does: resolves once it has had time to land there. */
+function throwAway(m) {
+  const ms = m.sim ? (m.sim.frames.length - 1) / m.sim.hz * 1000 : 1500;
+  const thrown = (away.get(m.pid) || Promise.resolve()).then(() => sleep(ms))
+    .then(() => { if (away.get(m.pid) === thrown) away.delete(m.pid); });
+  away.set(m.pid, thrown);
+  return thrown;
+}
+
 function onRoll(m) {
-  const mine = m.pid === me(), here = table.order.includes(m.pid), seq = roundSeq;
+  const mine = m.pid === me(), drawn = table.order.includes(m.pid), seq = roundSeq;
   if (mine) pendingRoll = 0;
-  if (m.perfect && here) table.flash(m.pid);
-  const thrown = here ? table.roll(m.pid, m.dice, { sim: m.sim, intensity: m.intensity, seed: m.seed, skin: m.skins, aim: m.aim, perfect: m.perfect }) : Promise.resolve();
+  if (m.perfect && drawn) table.flash(m.pid);
+  const thrown = drawn ? table.roll(m.pid, m.dice, { sim: m.sim, intensity: m.intensity, seed: m.seed, skin: m.skins, aim: m.aim, perfect: m.perfect }) : throwAway(m);
   thrown.then(() => {
+    const here = table.order.includes(m.pid);   // (their area can come or go with the big screen)
     landed[m.pid] = m.count;
     // Once all their throws have landed, their area shows exactly the dice in the game (a state that
     // came in mid-throw couldn't sync it, and anything left over from before goes now)
@@ -203,7 +225,7 @@ function applyFlames() {
   if (!view) return;
   for (const p of view.game.players) {
     const tier = tierOf(p.winCounter), was = flameTiers[p.id] || 0;
-    table.setFlames(p.id, tier);
+    if (table.order.includes(p.id)) table.setFlames(p.id, tier);
     if (tier > was) {
       const die = dieName(R.deathDiceType(p.winCounter));
       toast(p.id === me() ? `<b>You have the death dice</b> (${die}). You must keep winning.` : `<b>${esc(shown(p))}</b> ${was ? 'upgraded' : 'has'} the death dice (${die})`);
@@ -238,7 +260,7 @@ function roll(intensity, { aim = null, perfect = false } = {}) {
 }
 const rollButton = new RollButton({ button: $('#bRoll'), table, me, canRoll, dice: nextDice, onRoll: roll });
 const shake = new Shake({ onThrow: (intensity) => roll(intensity), onLevel: (level) => rollButton.showCharge(level) });
-const nextRound = () => { if (view?.game.roundFinished && table.isIdle()) net.send('newRound'); };
+const nextRound = () => { if (view?.game.roundFinished && idle() && !onScreen()) net.send('newRound'); };
 // Next round starts when you let go, however long you held it: people hold it like the Roll button. A long press
 // would otherwise open the image menu and cancel the tap, so the button keeps the pointer and blocks that menu.
 const bNew = $('#bNew');
@@ -264,7 +286,7 @@ function subOut() {
 // A drink to finish: these results colour your area until you tap the mug
 const DRINKS = { DUAL_WIELD: ['yellow', '#c9a512'], HEAD_ON_TABLE: ['orange', '#c8621a'], COCKRING_HANDS: ['magenta', '#b0228a'] };
 /** The drink a player owes, once this phone has shown the dice that did it. */
-const owes = (p) => (p && !table.isRolling(p.id) && DRINKS[p.drink]) || null;
+const owes = (p) => (p && !rolling(p.id) && DRINKS[p.drink]) || null;
 $('#bMug img').src = BEER_MUG;
 $('#bMug').onclick = () => { net.send('drank'); toast('<b>Cheers!</b> Back to normal.'); };
 
@@ -272,8 +294,8 @@ $('#bMug').onclick = () => { net.send('drank'); toast('<b>Cheers!</b> Back to no
 let dieKey = '';
 function render() {
   if (!view) return;
-  const g = view.game, mine = myPlayer(), ready = canRoll(), idle = table.isIdle();
-  const roundDone = g.roundFinished && idle;
+  const g = view.game, mine = myPlayer(), ready = canRoll();
+  const roundDone = g.roundFinished && idle();
   $('#codeTxt').textContent = g.code;
   // the button vanished under your finger: let the press go, so it never comes back holding your dice
   if (!rollButton.charging && rollButton.active && !rollButton.waiting) rollButton.reset();
@@ -317,8 +339,8 @@ function render() {
   // Each player's total, in a circle in their area, once their dice have landed
   for (const p of g.players) {
     const all = p.rolls.flat(), seen = all.slice(0, landed[p.id] ?? all.length);
-    const settled = !table.isRolling(p.id) && seen.length === all.length;
-    if (!(settled && p.finished && all.length) || !table.order.includes(p.id)) { labels.hideScore(p.id); continue; }
+    const settled = !rolling(p.id) && seen.length === all.length;
+    if (onScreen() || !(settled && p.finished && all.length) || !table.order.includes(p.id)) { labels.hideScore(p.id); continue; }
     const lost = (roundDone && p.outcome !== 'WINNER' && p.outcome !== 'THREE_WAY_TIE') || INSTANT.has(p.outcome);
     labels.score(p.id, total(p.rolls), {
       result: roundDone && p.outcome === 'WINNER' ? 'win' : lost ? 'lose' : '',
@@ -327,27 +349,64 @@ function render() {
   }
   for (const pid of [...labels.scores.keys()]) if (!g.players.some((p) => p.id === pid)) labels.hideScore(pid);
   // Uh oh: a red glow round their area until the round is settled (once you can see the dice that did it)
-  labels.uhoh(g.roundFinished ? [] : g.players.filter((p) => p.outcome === 'UH_OH' && !table.isRolling(p.id)).map((p) => p.id));
+  labels.uhoh(g.roundFinished ? [] : g.players.filter((p) => p.outcome === 'UH_OH' && table.order.includes(p.id) && !rolling(p.id)).map((p) => p.id));
+  if (onScreen()) renderScreen(roundDone);
 }
 whenClosed(render);
 
+/** The big screen: everyone's dice so far, and how they did once you can see it. */
+function renderScreen(roundDone) {
+  const g = view.game;
+  const rows = g.players.map((p) => {
+    const seen = p.rolls.flat().slice(0, landed[p.id] ?? Infinity);
+    const known = !rolling(p.id) && (roundDone || INSTANT.has(p.outcome));
+    const notes = [known ? label(p.outcome) : '', p.winCounter && (roundDone || !g.roundFinished) ? `Streak ${p.winCounter}` : ''];
+    return { name: shown(p), total: seen.length ? total([seen]) : '', note: notes.filter(Boolean).join(', '), win: roundDone && p.outcome === 'WINNER' };
+  });
+  drawBigScreen({ game: g, rows, soundOn: sound.on });
+}
+$('#bigSide').onclick = (e) => {
+  if (e.target.closest('#bsSound')) { toggleSound(); render(); }
+  else if (e.target.closest('#bsLeave')) leaveGame();
+};
+
+/** Turns this page into the big screen, or back. */
+function showScreen(on) {
+  if ($('#bigSide').hidden === !on) return;
+  $('#bigSide').hidden = !on;
+  document.body.classList.toggle('big-screen', on);
+  $('#bar').hidden = $('#controls').hidden = on || !playing;
+  table.resize();   // (the panel takes some of its width)
+}
+
 function fitInsets() {
-  if ($('#bar').hidden) return;
-  table.setInsets(12, 12);
+  if (!playing) return;
+  if (onScreen()) {
+    // clear of the table's wooden rim, which is wider on a big screen (and stands up, along the bottom). On a narrow window the panel is a bar
+    // along the bottom
+    const side = $('#bigSide'), size = Math.min(table.cssW, table.cssH);
+    table.setInsets(Math.round(size * 0.03), Math.round(size * 0.045) + (side.offsetWidth >= innerWidth ? side.offsetHeight : 0));
+    const [pid] = table.order;
+    if (pid) table.setPix(Math.max(1, Math.floor(table.diePx(pid) / 40)));
+  } else {
+    // your dice fill the phone while a big screen shows the others': keep them out from under the top bar
+    const alone = view?.game.bigScreen && shownIds(view.game, me()).join() === me();
+    table.setInsets(alone ? $('#bar').offsetHeight : 12, 12);
+  }
 }
 addEventListener('resize', () => requestAnimationFrame(fitInsets));
 
 function frame() {
   labels.place(me());
   rollButton.frame();
-  if (settleQ.length && table.isIdle()) { for (const fn of settleQ.splice(0)) fn(); render(); }
+  if (settleQ.length && idle()) { for (const fn of settleQ.splice(0)) fn(); render(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 setInterval(() => { if (view) render(); }, 500);
 
 // ---------- Lobby, joining and leaving ----------
-const lobby = new Lobby({ onHost: () => play(''), onJoin: (code) => play(code), onResume: resume });
+const lobby = new Lobby({ onHost: () => play(''), onJoin: (code) => play(code), onResume: resume, onScreen: (code) => play(code, { screen: true }) });
 
 /** A game a closed tab can go back to: the server keeps its player for a minute after it drops. */
 const resumable = () => { const last = net.last; return last?.code && Date.now() - last.at < 90e3 ? last : null; };
@@ -365,13 +424,14 @@ async function introduce(name) {
   profile.skins = data.skins; profile.mat = data.mat; saveProfile();
 }
 
-/** Host (no code) or join (a code). The gameState that follows takes you in. */
-async function play(code) {
+/** Host (no code) or join (a code), as a player or as the big screen. The gameState that follows takes you in. */
+async function play(code, { screen = false } = {}) {
   lobby.busy(true, code ? 'Joining...' : 'Setting up your table...');
   try {
     await net.connect();
-    await introduce(profile.name);
-    const joining = code ? net.request('joinGame', { gameId: code }) : net.request('createGame', undefined, 'joinGame');
+    if (!screen) await introduce(profile.name);
+    const as = screen ? { screen } : undefined;
+    const joining = code ? net.request('joinGame', { gameId: code, ...as }) : net.request('createGame', as, 'joinGame');
     await joining.catch((e) => { 
       if (!/^Unable to join game/.test(e.message)) throw e;
       lobby.setInvite('');
@@ -408,7 +468,8 @@ async function leaveGame(reason = '') {
   leaving = true;
   const going = net.leave();
   serverGame.reset();
-  playing = false; view = null; flameTiers = {}; settleQ.length = 0;
+  playing = false; view = null; flameTiers = {}; settleQ.length = 0; away.clear();
+  showScreen(false);
   for (const pid of table.order) table.clear(pid);
   table.layout([], '');
   labels.clear(); clearOverlays();
@@ -428,9 +489,13 @@ async function reconnect() {
   reconnecting = false;
   if (!ok || !playing) return;
   try {
-    await introduce(profile.name);
-    await net.request('joinGame', { gameId: view?.game.code || net.last?.code });
-    net.send('setLook', myLook());   // (picked while the connection was down)
+    const gameId = view?.game.code || net.last?.code;
+    if (onScreen()) await net.request('joinGame', { gameId, screen: true });
+    else {
+      await introduce(profile.name);
+      await net.request('joinGame', { gameId });
+      net.send('setLook', myLook());   // (picked while the connection was down)
+    }
     toast('<b>Reconnected</b>');
   } catch { leaveGame('That game has ended.'); }
 }
@@ -503,12 +568,13 @@ function changeName() {
 }
 
 // ---------- The top bar ----------
+function toggleSound() { sound.on = !sound.on; profile.sound = sound.on; saveProfile(); }
 $('#codeBtn').onclick = () => { if (view) invitePanel(view.game.code); };
 $('#bMenu').onclick = () => {
   if (!view) return;
   menuPanel({
     game: view.game, me: me(), onScores: () => { if (view) scoresPanel(view); }, soundOn: sound.on,
-    onSound: () => { sound.on = !sound.on; profile.sound = sound.on; saveProfile(); },
+    onSound: toggleSound,
     shakeOn: shake.supported ? shake.on : null, onShake: toggleShake,
     onLook: pickLook, onName: changeName, onBug: reportBug,
     onKick: (playerId) => net.send('kick', { playerId }), onSubOut: subOut,
@@ -544,4 +610,4 @@ else {
 }
 
 // For the browser tests
-window.__dd = { get view() { return view; }, get playing() { return playing; }, me, canRoll, roll, table };
+window.__dd = { get view() { return view; }, get playing() { return playing; }, me, canRoll, roll, table, idle };

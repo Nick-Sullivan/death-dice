@@ -1,7 +1,7 @@
 // node --test (or: mise run website2:test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ServerGame, decodeFrames, decodeRest } from '../js/game.js';
+import { ServerGame, decodeFrames, decodeRest, shownIds } from '../js/game.js';
 
 const d6 = (value) => ({ id: 'D6', value, is_death_dice: false });
 
@@ -245,4 +245,16 @@ test('changing your name while you are Mr Eleven shows on your own page', () => 
   name = 'New';
   const { game: now } = g.update(stateOf({ version: 2, players: [{ id: 'me', nickname: 'Mr Eleven' }] })).at(-1);
   assert.equal(now.players[0].name, 'New');
+});
+
+test('a big screen is not someone watching, and a player then only draws their own area', () => {
+  const tv = { id: 'tv', nickname: 'Big screen', screen: true }, ann = { id: 'ann', nickname: 'Ann' };
+  const seen = (selfId, spectators) => {
+    const g = new ServerGame({ selfId: () => selfId }).update(stateOf({ players: [{ id: 'joe' }, { id: 'bob' }], spectators })).at(-1).game;
+    return [g.bigScreen, g.isScreen, g.spectators.map((s) => s.name), shownIds(g, selfId)];
+  };
+  assert.deepEqual(seen('joe', [ann]), [false, false, ['Ann'], ['joe', 'bob']]);
+  assert.deepEqual(seen('joe', [ann, tv]), [true, false, ['Ann'], ['joe']]);
+  assert.deepEqual(seen('ann', [ann, tv]), [true, false, ['Ann'], ['joe', 'bob']], 'watching on a phone: everyone');
+  assert.deepEqual(seen('tv', [ann, tv]), [true, true, ['Ann'], ['joe', 'bob']]);
 });

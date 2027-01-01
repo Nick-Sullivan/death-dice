@@ -312,12 +312,29 @@ body.screen-mode #toasts .toast{max-width:none;white-space:normal}}
 @keyframes cmflash{50%{color:#ffe14a}}
 #bigWrap.carnage #big{box-shadow:inset 0 0 0 6px #ff3a1a}
 body.screen-mode #table,body.big-preview #table{visibility:hidden}
-/* big screen, regular mode: everyone's own area (the phone table renderer) beside the side panel */
-body.screen-mode.screen-zones #table{visibility:visible;width:calc(100vw - 300px)}
-body.screen-zones #bigWrap{background:none;pointer-events:none}
-body.screen-zones #bigSide{pointer-events:auto}
-body.screen-zones #big,body.screen-zones #bigLabels{display:none}
-@media (max-width:700px){body.screen-mode.screen-zones #table{width:100vw}}
+/* big screen, regular mode: everyone's own area (the phone table renderer) beside the side panel, sized to be
+   read from across the room */
+body.big-screen{--side:clamp(260px,25vw,640px);--u:calc(var(--side)/100)}
+body.big-screen #table{width:calc(100vw - var(--side))}
+body.big-screen #bigSide{z-index:6;width:var(--side);display:flex;flex-direction:column;padding:calc(5*var(--u))}
+body.big-screen #bigSide .join p{margin:0;font-size:calc(5*var(--u))}
+body.big-screen #bigSide .join b{font-size:calc(14*var(--u));margin-top:calc(2*var(--u))}
+body.big-screen #bigSide .qr{width:calc(50*var(--u));margin-top:calc(3*var(--u))}
+body.big-screen #bigSide .who{flex:1;overflow:auto;min-height:0}
+body.big-screen #bigSide li{padding:calc(2*var(--k)*var(--u)) 0}
+body.big-screen #bigSide li .n{border:0;padding:0;font-size:calc(7*var(--k)*var(--u));line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.big-screen #bigSide li .t{font-size:calc(8*var(--k)*var(--u));line-height:1.2;min-height:1.2em}
+body.big-screen #bigSide li .r{font-size:calc(4.6*var(--k)*var(--u));min-height:1.35em}
+body.big-screen #bigSide .small{font-size:calc(4.6*var(--u))}
+body.big-screen #bigSide .acts{display:flex;gap:8px;margin-top:10px}
+body.big-screen #bigSide .acts .btn{flex:1;padding:0 4px;font-size:clamp(12px,calc(4*var(--u)),20px)}
+body.big-screen .ov{right:var(--side)}
+body.big-screen #toasts{left:calc((100vw - var(--side))/2)}
+@media (min-width:1200px){body.big-screen .call,body.big-screen .toast{zoom:1.5}}
+@media (min-width:1800px){body.big-screen .call,body.big-screen .toast{zoom:2}}
+@media (max-width:700px){body.big-screen{--side:0px;--u:3px}body.big-screen #table{width:100vw}
+  /* (not quite opaque: Chromium leaves out the wrong end of a canvas that's partly behind something opaque) */
+  body.big-screen #bigSide{width:100vw;max-height:40dvh;background:#1c120afe}body.big-screen #bigSide .qr{display:none}}
 body.big-preview #bigWrap{z-index:1}
 body.big-preview #big,body.big-preview #bigLabels{width:calc(100vw - 300px - var(--panel,0px))}
 @media (max-width:700px){#big,#bigLabels{width:100vw}#bigSide{top:auto;bottom:0;width:100vw;height:auto;max-height:34dvh;border-left:0;border-top:4px solid #000}}
@@ -328,7 +345,9 @@ body.big-preview #big,body.big-preview #bigLabels{width:calc(100vw - 300px - var
 
 .btn.danger{background:#a3161e;color:#fff}
 .powers-list li{margin:4px 0}
-#bScreen{margin-top:8px;width:100%}
+#bScreen{width:100%}
+html.in-app #bScreen{display:none}
+@media (max-width:700px){#bScreen{display:none}}
 body.panel-open.big-preview #big,body.panel-open.big-preview #bigLabels{width:calc(100vw - 650px)}
 body.panel-open.big-preview #bigSide{right:350px}
 

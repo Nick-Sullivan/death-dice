@@ -193,7 +193,7 @@ impl Router {
                         Some(data(&body)?)
                     }
                     // optional: the website and the app send none
-                    "rollDice" | "getProgress" => data(&body).ok(),
+                    "createGame" | "rollDice" | "getProgress" => data(&body).ok(),
                     _ => None,
                 };
                 let Some(session_id) = websocket::lookup_session_id(s, cid).await else {
@@ -228,12 +228,12 @@ impl Router {
                         None => tracing::info!("setLook without a usable look: ignored"),
                     },
                     "createGame" => {
-                        game_state::create_game(s, sid).await?;
+                        game_state::create_game(s, sid, is_screen(data.as_ref())).await?;
                     }
                     "joinGame" => {
                         let data = data.unwrap_or_default();
                         let game_id = required_str(&data, "gameId")?.to_uppercase();
-                        game_state::join_game(s, sid, &game_id).await?;
+                        game_state::join_game(s, sid, &game_id, is_screen(Some(&data))).await?;
                     }
                     "newRound" => game_state::new_round(s, sid).await?,
                     "rollDice" => {
@@ -271,6 +271,11 @@ impl Router {
 fn account_in(s: &Services, data: &serde_json::Map<String, Value>) -> Option<String> {
     let token = data.get("idToken")?.as_str()?;
     s.accounts.verify(token)
+}
+
+/// Whether whoever is creating or joining a game is a big screen (`screen: true`) rather than a player.
+fn is_screen(data: Option<&serde_json::Map<String, Value>>) -> bool {
+    data.and_then(|d| d.get("screen")) == Some(&Value::Bool(true))
 }
 
 /// The request body's `data` object.

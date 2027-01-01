@@ -304,6 +304,9 @@ pub struct Spectator {
     /// Someone else took them off the table.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,
+    /// A TV or laptop showing the table. Nobody's playing on it, so it never becomes a player.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub screen: bool,
     /// As on `Player`, kept for when they play again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<Look>,
@@ -320,7 +323,24 @@ impl Spectator {
             benched,
             returning: false,
             kicked: false,
+            screen: false,
             look: player.look,
+        }
+    }
+
+    /// A big screen. It has no account, so watching counts in nobody's stats, and its name is for clients
+    /// that show it as an ordinary spectator.
+    pub fn big_screen(id: &str, connection_id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            account_id: None,
+            nickname: Some("Big screen".into()),
+            connection_id: Some(connection_id.to_string()),
+            benched: None,
+            returning: false,
+            kicked: false,
+            screen: true,
+            look: None,
         }
     }
 }
@@ -577,6 +597,9 @@ fn spectator_to_attr(s: &Spectator) -> Attr {
     if s.kicked {
         m.insert("kicked".into(), Attr::Bool(true));
     }
+    if s.screen {
+        m.insert("screen".into(), Attr::Bool(true));
+    }
     insert_look(&mut m, &s.look);
     with_connection_id(m, &s.connection_id)
 }
@@ -595,6 +618,7 @@ fn spectator_from_attr(a: &Attr) -> Result<Spectator> {
             .transpose()?,
         returning: m.contains_key("returning") && r.bool("returning")?,
         kicked: m.contains_key("kicked") && r.bool("kicked")?,
+        screen: m.contains_key("screen") && r.bool("screen")?,
         look: look_from(m)?,
     })
 }

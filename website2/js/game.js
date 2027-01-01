@@ -52,6 +52,12 @@ function simOf(thrown, pid, count, dice) {
 }
 export const total = (rolls) => rolls.flat().reduce((sum, d) => sum + d.value, 0);
 
+/** Whose areas this page draws. With a big screen showing everyone's, a player's phone only needs their own. */
+export function shownIds(game, me) {
+  const ids = game.players.map((p) => p.id);
+  return game.bigScreen && !game.isScreen && ids.includes(me) ? [me] : ids;
+}
+
 export class ServerGame {
   /**
    * selfId(): your public player id. selfName(): your own name (to unmask yourself as Mr Eleven when the
@@ -141,11 +147,13 @@ export class ServerGame {
       };
     });
     // benched: sat out after a shower or a finished drink. returning: said I'm Back Baby, plays next round.
-    // kicked: someone else took them off the table.
-    const spectators = (data.spectators || []).map((s) => ({
+    // kicked: someone else took them off the table. A big screen is listed with them, but isn't anyone.
+    const watching = data.spectators || [], screens = watching.filter((s) => s.screen);
+    const spectators = watching.filter((s) => !s.screen).map((s) => ({
       id: s.id, name: s.nickname || '', ...(s.benched ? { benched: s.benched } : {}), ...(s.returning ? { returning: true } : {}), ...(s.kicked ? { kicked: true } : {}),
     }));
-    return { code: data.gameId, roundId: data.round?.id ?? 0, roundFinished: !!data.round?.complete, mrEleven, players, spectators };
+    return { code: data.gameId, roundId: data.round?.id ?? 0, roundFinished: !!data.round?.complete, mrEleven, players, spectators,
+      bigScreen: screens.length > 0, isScreen: screens.some((s) => s.id === this.selfId()) };
   }
 
   shown(game, p) { return game.mrEleven === p.id ? ELEVEN : p.name; }

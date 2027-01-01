@@ -270,6 +270,9 @@ pub fn game_state_message(game: &GameState) -> Value {
             if s.kicked {
                 entry["kicked"] = json!(true);
             }
+            if s.screen {
+                entry["screen"] = json!(true);
+            }
             entry
         })
         .collect();

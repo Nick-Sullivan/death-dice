@@ -98,7 +98,11 @@ impl World {
     }
 
     pub async fn create_game(&self, connection_id: &str) -> String {
-        self.ok(connection_id, "createGame", json!({})).await;
+        self.create_game_with(connection_id, json!({})).await
+    }
+
+    pub async fn create_game_with(&self, connection_id: &str, data: Value) -> String {
+        self.ok(connection_id, "createGame", data).await;
         let session_id = self
             .store
             .get_connection(connection_id)
@@ -112,6 +116,11 @@ impl World {
     pub async fn join_game(&self, connection_id: &str, game_id: &str) {
         self.ok(connection_id, "joinGame", json!({"gameId": game_id}))
             .await;
+    }
+
+    pub async fn join_as_screen(&self, connection_id: &str, game_id: &str) {
+        let data = json!({"gameId": game_id, "screen": true});
+        self.ok(connection_id, "joinGame", data).await;
     }
 
     pub async fn new_round(&self, connection_id: &str) {

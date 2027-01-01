@@ -8,14 +8,31 @@ use super::{Services, notify_connections, notify_game_state, with_retry};
 use crate::error::{GameError, Result};
 use crate::models::{
     ConnectionStatus, Dice, GameAction, GameState, Look, Player, Roll, RollResultNote,
-    SessionAction, Spectator, public_player_id,
+    SessionAction, SessionItem, Spectator, public_player_id,
 };
 use crate::progress::GameWrite;
 use crate::rules;
 use crate::store::{AfterCommit, Transaction};
 use crate::timing;
 
-pub async fn create_game(services: &Services, session_id: &str) -> Result<GameState> {
+/// Puts a session in a game: as a player, or as a big screen.
+fn seat(game: &mut GameState, session: &SessionItem, screen: bool) {
+    if screen {
+        let screen = Spectator::big_screen(&session.id, &session.connection_id);
+        game.spectators.push(screen);
+    } else {
+        game.players.push(Player::joining(
+            &session.id,
+            session.account_id.clone(),
+            session.nickname.clone(),
+            Some(session.connection_id.clone()),
+            session.look.clone(),
+        ));
+    }
+}
+
+/// A big screen starts a game with nobody playing yet.
+pub async fn create_game(services: &Services, session_id: &str, screen: bool) -> Result<GameState> {
     let (game, connection_id) = with_retry(|| async {
         let game_id = services.store.new_game_id().await?;
         let mut session = services.store.get_session(session_id).await?;
@@ -25,13 +42,7 @@ pub async fn create_game(services: &Services, session_id: &str) -> Result<GameSt
         let mut game = GameState {
             id: game_id,
             mr_eleven: String::new(),
-            players: vec![Player::joining(
-                &session.id,
-                session.account_id.clone(),
-                session.nickname.clone(),
-                Some(session.connection_id.clone()),
-                session.look.clone(),
-            )],
+            players: vec![],
             spectators: vec![],
             round_id: 0,
             round_finished: true,
@@ -42,6 +53,7 @@ pub async fn create_game(services: &Services, session_id: &str) -> Result<GameSt
             expires_at: None,
             version: 0,
         };
+        seat(&mut game, &session, screen);
 
         let mut tx = Transaction::new();
         tx.create_game(&mut game);
@@ -72,6 +84,7 @@ pub async fn join_game(
     services: &Services,
     session_id: &str,
     game_id: &str,
+    screen: bool,
 ) -> Result<Option<GameState>> {
     with_retry(|| async {
         let mut session = services.store.get_session(session_id).await?;
@@ -104,13 +117,7 @@ pub async fn join_game(
         game.modified_by = session.id.clone();
         session.game_id = Some(game.id.clone());
         session.modified_action = SessionAction::JoinGame;
-        game.players.push(Player::joining(
-            &session.id,
-            session.account_id.clone(),
-            session.nickname.clone(),
-            Some(session.connection_id.clone()),
-            session.look.clone(),
-        ));
+        seat(&mut game, &session, screen);
 
         let mut tx = Transaction::new();
         if let Some(previous) = &previous_game_id {
@@ -318,7 +325,7 @@ pub async fn im_back(services: &Services, session_id: &str) -> Result<()> {
         let Some(spectator) = game.spectators.iter_mut().find(|s| s.id == session_id) else {
             return Ok(None);
         };
-        if spectator.returning {
+        if spectator.returning || spectator.screen {
             return Ok(None);
         }
         spectator.returning = true;
@@ -623,7 +630,8 @@ pub async fn drank(services: &Services, session_id: &str) -> Result<()> {
 pub async fn stop_spectating(services: &Services, session_id: &str) -> Result<()> {
     let changed = with_retry(|| async {
         let (session_id, mut game) = session_game(services, session_id).await?;
-        let Some(index) = game.spectators.iter().position(|s| s.id == session_id) else {
+        let watching = |s: &Spectator| s.id == session_id && !s.screen;
+        let Some(index) = game.spectators.iter().position(watching) else {
             return Ok(None);
         };
         game.modified_action = GameAction::StopSpectating;

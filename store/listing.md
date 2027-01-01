@@ -1,7 +1,8 @@
 # Play Store listing content
 
 Everything to paste into Play Console. The images are in this folder: `play_icon_512.png` (App icon),
-`feature_graphic.png` (Feature graphic) and `screenshot_*.png` (Phone screenshots, in order).
+`feature_graphic.png` (Feature graphic), `screenshot_*.png` (Phone screenshots, in order), and
+`tablet/7_inch_*.png` and `tablet/10_inch_*.png` (the two tablet slots).
 
 ## App name (30 chars max)
 
@@ -9,32 +10,28 @@ Everything to paste into Play Console. The images are in this folder: `play_icon
 
 ## Short description (80 chars max)
 
-    A pixel-art dice game for friends. Roll high, and beware of Mr Eleven.
+    Roll dice with your friends on one shared table. Highest score wins.
 
 ## Full description (4000 chars max)
 
-Everyone rolls two dice. Highest score wins. Then it gets complicated.
+Death Dice is a multiplayer dice game for a group of friends. One person hosts, everyone else joins with a four-letter code, and you all roll on the same table.
 
-Death Dice is a multiplayer party game for adults. One person hosts, everyone else joins with a four-letter code, and you all throw your dice on the same table.
+HOW TO PLAY
+• Everyone rolls two dice, and the highest score wins the round.
+• Roll doubles and you roll again. Keep rolling the same number and you get a special result.
+• Finish on 11 and you become Mr Eleven, until someone else takes the title.
+• Win three rounds in a row and you get an extra die, the death dice. It gets bigger as you keep winning, and you lose it when you don't.
 
-THE RULES
-• Roll doubles and you roll again. Keep matching and you keep going, and strange things happen.
-• Finish on 11 and you are Mr Eleven, until someone else takes the title.
-• Win three in a row and you earn the death dice. Keep winning to upgrade it, or lose and give it up.
+FEATURES
+• 3D dice: hold the button to throw harder, or shake your phone
+• Everyone sees the same throw on their own phone
+• Friends can join from a web browser without the app
+• Show the whole table on a TV or laptop
+• Unlock new dice and mats with achievements
+• Lifetime stats
+• No ads and nothing to buy
 
-THE TABLE
-• Real 3D dice physics: hold to throw harder, or shake your phone to roll
-• Everyone sees the same throw, bounce for bounce
-• Friends without the app can join from a web browser
-• Put the table on a TV or laptop with Big screen
-
-YOUR DICE
-• Earn achievements to unlock dice and mats
-• See your lifetime stats
-
-No ads and nothing to buy.
-
-For adults only. Death Dice is played as a drinking game, and works just as well with water. Please drink responsibly.
+Death Dice is a drinking game for adults. You can play it with any drink, including water. Please drink responsibly.
 
 ## Store settings
 

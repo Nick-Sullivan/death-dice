@@ -62,7 +62,7 @@ android {
     }
 
     buildTypes {
-        // Debug builds (mise run flutter:install) are a separate app, "dbg: Death Dice": they
+        // Debug builds (mise run push-to-phone) are a separate app, "dbg: Death Dice": they
         // install next to the Play build and only ever play on stage (lib/config/server.dart).
         debug {
             applicationIdSuffix = ".dev"

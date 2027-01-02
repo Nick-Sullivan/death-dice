@@ -61,7 +61,7 @@ The move to angus's UI and server physics runs in batches, listed in `docs/angus
 
 ## Commands
 Tools and tasks are defined in `.mise/config.toml`. Run `mise tasks` to list them all.
-- Every task is `<area>:<verb>` (areas `py`, `server`, `website2`, `flutter`, `browser`, `tf`, `analytics`), and areas share verbs: `setup`, `test`, `lint` (`--fix`), `fmt`, `run`, `build`.
+- Every task is `<area>:<verb>` (areas `py`, `server`, `website2`, `flutter`, `browser`, `tf`, `analytics`), and areas share verbs: `setup`, `test`, `lint` (`--fix`), `fmt`, `run`, `build`. The exception is `push-to-phone`, which has the same name in every app (F10).
 - `py:setup`: runs `uv sync`. Python deps are declared in `pyproject.toml`; add new ones with `uv add --dev`.
 - `py:test`: Python unit tests (history and analytics). They are fast and offline. `tests/unit_tests/__init__.py` sets sys.path.
 - `server:test`: cargo test. `server:lint`: clippy with `-D warnings` and a `cargo fmt` check.
@@ -73,7 +73,7 @@ Tools and tasks are defined in `.mise/config.toml`. Run `mise tasks` to list the
 - `tf:plan <stage|production> [--permanent]` and `tf:apply`, same arguments (`tf:apply` also takes `--yes`, which only the production deploy workflow uses). Both run `server:build` first.
 - `tf:destroy <stage|production>`: destroys the main stack only. It has no `--permanent` option, by design.
 - `flutter:get` / `flutter:run` / `flutter:test`. The app is Android-only now (webview_flutter has no Linux desktop).
-- `flutter:install [--local] [--device <serial>]`: builds the dev app (`com.death_dice.dev`, stage only) and installs it through Windows `adb.exe` (`ADB` env var), next to the Play build. `--local` sets `--dart-define=WEBSITE_URL` (read in `app_config.dart`) to the local server's website2 and runs `adb reverse`; login and stats still use stage. Debug builds allow plain http for that.
+- `push-to-phone [--local] [--device <serial>]`: builds the dev app (`com.death_dice.dev`, stage only) and installs it through Windows `adb.exe` (`ADB` env var), next to the Play build. `--local` sets `--dart-define=WEBSITE_URL` (read in `app_config.dart`) to the local server's website2 and runs `adb reverse`; login and stats still use stage. Debug builds allow plain http for that.
 - `flutter:build [--build-number] [--build-name]`: the release app bundle, as CI builds it.
 - `.env` is loaded by mise and VS Code. It sets PYTHONPATH for the history and analytics code.
 

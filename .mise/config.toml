@@ -14,6 +14,7 @@ _.python.venv = { path = ".venv", create = true }
 _.file = ".env" # PYTHONPATH for the history and analytics code
 
 # Every task is <area>:<verb>, and areas share verbs: setup, test, lint, fmt, run, build.
+# Except push-to-phone, which has the same name in every app (golden rule F10).
 
 [tasks."py:setup"]
 description = "Install Python dev deps (uv sync)"
@@ -235,7 +236,7 @@ description = "Run the dev app (\"dbg: Death Dice\", stage only) on a connected 
 dir = "flutter"
 run = "flutter run"
 
-[tasks."flutter:install"]
+[tasks."push-to-phone"]
 quiet = true
 description = "Build the dev app (\"dbg: Death Dice\", com.death_dice.dev, stage only) and install it through Windows adb, next to the Play build. --local: the game from mise run server:run"
 dir = "flutter"

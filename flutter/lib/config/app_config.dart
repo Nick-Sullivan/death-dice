@@ -12,7 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// copy is kept for when the site can't be reached.
 ///
 /// A debug build can load the game from somewhere else with
-/// `--dart-define=WEBSITE_URL=...` (`mise run flutter:install --local` does);
+/// `--dart-define=WEBSITE_URL=...` (`mise run push-to-phone --local` does);
 /// logging in and stats still use the chosen server.
 class AppConfig {
   const AppConfig({
